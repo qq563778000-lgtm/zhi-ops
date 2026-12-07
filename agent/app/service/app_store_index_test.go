@@ -84,6 +84,7 @@ func TestAppStoreIndexUsesCacheUntilRevisionChanges(t *testing.T) {
 				}
 			}))
 			t.Cleanup(server.Close)
+			t.Setenv("ZHIOPS_APP_REPO_URL", server.URL)
 			transport := server.Client().Transport.(*http.Transport).Clone()
 			transport.TLSClientConfig.InsecureSkipVerify = true
 			transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {

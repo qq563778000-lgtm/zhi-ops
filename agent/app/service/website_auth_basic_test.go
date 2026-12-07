@@ -67,8 +67,14 @@ func TestApplyPathAuthLocationMatch(t *testing.T) {
 
 func TestCollectSyncedPathAuthConfigsAcrossPHPSwitches(t *testing.T) {
 	fileOp := files.NewFileOp()
-	authDir := t.TempDir()
+	authDir := filepath.Join(t.TempDir(), "demo", "path_auth")
+	if err := os.MkdirAll(filepath.Join(authDir, "pass"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	confPath := filepath.Join(authDir, "test.conf")
+	if err := os.WriteFile(filepath.Join(authDir, "pass", "test.pass"), []byte("user:$2y$10$examplehash\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	legacyConf := `location ~* ^/test/ {
     auth_basic "Authorization";
