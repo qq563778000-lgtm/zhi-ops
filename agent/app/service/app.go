@@ -949,7 +949,7 @@ func (a AppService) GetAppUpdate() (*response.AppUpdateRes, error) {
 		return res, nil
 	}
 
-	versionUrl := fmt.Sprintf("%s/%s/1panel.json.version.txt", global.AppRepoURL(), global.CONF.Base.Mode)
+	versionUrl := fmt.Sprintf("%s/%s/zhiops.json.version.txt", global.AppRepoURL(), global.CONF.Base.Mode)
 	_, versionRes, err := req_helper.HandleRequest(versionUrl, http.MethodGet, constant.TimeOut20s, req_helper.WithAppStoreUserAgent)
 	if err != nil {
 		return nil, err
@@ -1008,14 +1008,14 @@ func getAppFromRepo(downloadPath string) error {
 }
 
 func getAppList() (*dto.AppList, error) {
-	if err := getAppFromRepo(fmt.Sprintf("%s/%s/1panel.json.zip", global.AppRepoURL(), global.CONF.Base.Mode)); err != nil {
+	if err := getAppFromRepo(fmt.Sprintf("%s/%s/zhiops.json.zip", global.AppRepoURL(), global.CONF.Base.Mode)); err != nil {
 		return nil, err
 	}
 	return readAppList()
 }
 
 func readAppList() (*dto.AppList, error) {
-	listFile := filepath.Join(global.Dir.ResourceDir, "1panel.json")
+	listFile := filepath.Join(global.Dir.ResourceDir, "zhiops.json")
 	data, err := os.ReadFile(listFile)
 	if err != nil {
 		return nil, err

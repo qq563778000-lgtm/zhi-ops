@@ -48,7 +48,7 @@ func TestPHPCreationTaskProgress(t *testing.T) {
 set -eu
 case " $* " in
   *" build ")
-    echo '#3 [internal] load metadata for docker.io/1panel/php:8.5.13-fpm'
+    echo '#3 [internal] load metadata for docker.io/zhiops/php:8.5.13-fpm'
     echo '#6 [2/5] RUN private-build-command' >&2
     echo 'package-output-only-in-build.log' >&2
     while [ ! -f "$PHP_TEST_DIR/release" ]; do sleep 0.02; done
@@ -131,7 +131,7 @@ esac
 				}
 				if err == nil {
 					lines := strings.Join(entry.Lines, "\n")
-					if strings.Contains(lines, "step 2/5") && strings.Contains(lines, "Resolving base image 1panel/php:8.5.13-fpm") {
+					if strings.Contains(lines, "step 2/5") && strings.Contains(lines, "Resolving base image zhiops/php:8.5.13-fpm") {
 						break
 					}
 				}

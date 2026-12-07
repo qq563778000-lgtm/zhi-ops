@@ -3,3 +3,10 @@
 *.css linguist-language=Go
 *.scss linguist-language=Go
 *.html linguist-language=Go
+
+*.sh text eol=lf
+*.service text eol=lf
+*.openrc text eol=lf
+*.procd text eol=lf
+*.init text eol=lf
+zhictl text eol=lf

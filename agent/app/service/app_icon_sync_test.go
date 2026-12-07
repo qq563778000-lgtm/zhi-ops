@@ -114,7 +114,7 @@ func TestOfficialIconSameRevisionRefreshIsReadOnlyUntilSync(t *testing.T) {
 	}
 	var zipped bytes.Buffer
 	zw := zip.NewWriter(&zipped)
-	w, err := zw.Create("1panel.json")
+	w, err := zw.Create("zhiops.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,9 +126,9 @@ func TestOfficialIconSameRevisionRefreshIsReadOnlyUntilSync(t *testing.T) {
 	}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.HasSuffix(r.URL.Path, "1panel.json.version.txt"):
+		case strings.HasSuffix(r.URL.Path, "zhiops.json.version.txt"):
 			_, _ = io.WriteString(w, "42")
-		case strings.HasSuffix(r.URL.Path, "1panel.json.zip"):
+		case strings.HasSuffix(r.URL.Path, "zhiops.json.zip"):
 			indexCalls.Add(1)
 			if failIndex.Load() {
 				w.WriteHeader(http.StatusServiceUnavailable)
@@ -156,7 +156,7 @@ func TestOfficialIconSameRevisionRefreshIsReadOnlyUntilSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	appCacheTestWrite(t, filepath.Join(global.Dir.ResourceDir, "1panel.json"), string(encodedList))
+	appCacheTestWrite(t, filepath.Join(global.Dir.ResourceDir, "zhiops.json"), string(encodedList))
 
 	res, err := (AppService{}).GetAppUpdate()
 	if err != nil || res.CanUpdate || res.AppList == nil || indexCalls.Load() != 0 {
@@ -206,7 +206,7 @@ func TestOfficialIconSameRevisionRefreshIsReadOnlyUntilSync(t *testing.T) {
 		t.Fatalf("light refresh touched app details: %+v, %v", storedDetail, err)
 	}
 	failIndex.Store(true)
-	appCacheTestWrite(t, filepath.Join(global.Dir.ResourceDir, "1panel.json"), "{invalid")
+	appCacheTestWrite(t, filepath.Join(global.Dir.ResourceDir, "zhiops.json"), "{invalid")
 	if err := (AppService{}).createSyncAppStoreTask(&shared)(&task.Task{Logger: global.LOG}); err == nil || writes.Load() != 2 || indexCalls.Load() != 1 {
 		t.Fatal("failed index read was accepted or modified icons")
 	}

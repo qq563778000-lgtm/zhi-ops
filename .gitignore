@@ -59,10 +59,10 @@ core/utils/xpack/enterprise.go
 
 .history/
 dist/
-zhictl
-zhiops.service
-install.sh
-quick_start.sh
+/zhictl
+/zhiops.service
+/install.sh
+/quick_start.sh
 cmd/server/fileList.txt
 .fileList.txt
 zhiops.code-workspace

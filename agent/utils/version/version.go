@@ -51,7 +51,7 @@ func GetUpgradeVersionInfo() (*dto.UpgradeInfo, error) {
 	if strings.Contains(itemVersion, "beta") {
 		mode = "beta"
 	}
-	notes, err := loadReleaseNotes(fmt.Sprintf("%s/%s/%s/release/1panel-%s-release-notes", global.RepoURL(), mode, itemVersion, itemVersion))
+	notes, err := loadReleaseNotes(fmt.Sprintf("%s/%s/%s/release/zhiops-%s-release-notes", global.RepoURL(), mode, itemVersion, itemVersion))
 	if err != nil {
 		return nil, fmt.Errorf("load releases-notes of version %s failed, err: %v", itemVersion, err)
 	}

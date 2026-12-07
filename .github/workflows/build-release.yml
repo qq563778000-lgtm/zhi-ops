@@ -1,0 +1,160 @@
+name: Build, Test, and Release ZhiOps
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: |
+            core/go.sum
+            agent/go.sum
+
+      - name: Type-check and build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run type-check
+          npm run build:pro
+
+      - name: Prepare VM helper binaries
+        run: bash agent/utils/vm/helper/prepare.sh
+
+      - name: Test core
+        working-directory: core
+        run: go test ./...
+
+      - name: Test agent
+        working-directory: agent
+        run: go test ./...
+
+  package:
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: |
+            core/go.sum
+            agent/go.sum
+
+      - name: Determine version
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF_NAME}"
+          else
+            VERSION=$(grep -E '^\s*version:' core/cmd/server/conf/app.yaml | awk '{print $2}' | head -n 1)
+            VERSION="${VERSION:-v2.0.0}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build:pro
+
+      - name: Prepare VM helper binaries
+        run: bash agent/utils/vm/helper/prepare.sh
+
+      - name: Build zhiops-core
+        working-directory: core
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+        run: go build -trimpath -ldflags '-s -w' -o ../build/zhiops-core ./cmd/server/main.go
+
+      - name: Build zhiops-agent
+        working-directory: agent
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+        run: go build -trimpath -ldflags '-s -w' -o ../build/zhiops-agent ./cmd/server/main.go
+
+      - name: Assemble release archive
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          PKG_NAME="zhiops-${VERSION}-linux-${ARCH}"
+          PKG_DIR="build/${PKG_NAME}"
+          mkdir -p "${PKG_DIR}"
+          cp build/zhiops-core build/zhiops-agent "${PKG_DIR}/"
+          cp scripts/deploy/zhictl scripts/deploy/install.sh "${PKG_DIR}/"
+          cp -r scripts/deploy/initscript scripts/deploy/lang "${PKG_DIR}/"
+          cp LICENSE README.md "${PKG_DIR}/"
+          printf '%s\n' "${VERSION}" > "${PKG_DIR}/version.txt"
+          curl -fsSL "https://raw.githubusercontent.com/qq563778000-lgtm/zhi-ops-resources/main/geo/GeoIP.mmdb" -o "${PKG_DIR}/GeoIP.mmdb"
+          chmod +x "${PKG_DIR}/zhiops-core" "${PKG_DIR}/zhiops-agent" "${PKG_DIR}/zhictl" "${PKG_DIR}/install.sh"
+          tar -C build -czf "build/${PKG_NAME}.tar.gz" "${PKG_NAME}"
+          sha256sum "build/${PKG_NAME}.tar.gz" > "build/${PKG_NAME}.tar.gz.sha256"
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiops-linux-${{ matrix.arch }}
+          path: |
+            build/zhiops-*-linux-${{ matrix.arch }}.tar.gz
+            build/zhiops-*-linux-${{ matrix.arch }}.tar.gz.sha256
+
+  release:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true

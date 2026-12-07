@@ -333,7 +333,7 @@ func TestRemovedCurrentComposeRejectsInvalidInstanceCompose(t *testing.T) {
 func TestOfflineUpgradePreviewWithMissingCurrentDetail(t *testing.T) {
 	const currentVersion = "1.31.1.1-2-4-noble"
 	const targetVersion = "1.31.9.1-2-1-noble"
-	const template = "services:\n  openresty:\n    image: 1panel/openresty:%s\n    network_mode: host\n"
+	const template = "services:\n  openresty:\n    image: zhiops/openresty:%s\n    network_mode: host\n"
 	db := iconSyncDB(t)
 	if err := db.AutoMigrate(&model.AppIgnoreUpgrade{}); err != nil {
 		t.Fatal(err)
@@ -372,7 +372,7 @@ func TestOfflineUpgradePreviewWithMissingCurrentDetail(t *testing.T) {
 		t.Fatalf("current upgrade preview = %+v, %v", config, err)
 	}
 	versions, err = service.GetUpdateVersions(request.AppUpdateVersion{AppInstallID: install.ID, UpdateVersion: targetVersion})
-	if err != nil || len(versions) != 1 || !strings.Contains(versions[0].DockerCompose, "1panel/openresty:"+targetVersion) {
+	if err != nil || len(versions) != 1 || !strings.Contains(versions[0].DockerCompose, "zhiops/openresty:"+targetVersion) {
 		t.Fatalf("target preview = %+v, %v", versions, err)
 	}
 	var businessErr buserr.BusinessError

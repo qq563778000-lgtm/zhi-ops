@@ -29,7 +29,7 @@ func ensureAppDetailCompose(app model.App, detail *model.AppDetail) error {
 	} else {
 		var composeURL string
 		if detail.DownloadUrl == "" {
-			composeURL = fmt.Sprintf("%s/%s/1panel/%s/%s/docker-compose.yml", global.AppRepoURL(), global.CONF.Base.Mode, app.Key, detail.Version)
+			composeURL = fmt.Sprintf("%s/%s/apps/%s/%s/docker-compose.yml", global.AppRepoURL(), global.CONF.Base.Mode, app.Key, detail.Version)
 		} else {
 			var source *url.URL
 			source, err = url.Parse(detail.DownloadUrl)

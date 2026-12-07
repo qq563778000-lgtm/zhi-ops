@@ -48,14 +48,14 @@ func TestAppStoreIndexUsesCacheUntilRevisionChanges(t *testing.T) {
 				t.Fatal(err)
 			}
 			global.Dir.ResourceDir = t.TempDir()
-			cachePath := filepath.Join(global.Dir.ResourceDir, "1panel.json")
+			cachePath := filepath.Join(global.Dir.ResourceDir, "zhiops.json")
 			if tc.cache != "" {
 				appCacheTestWrite(t, cachePath, tc.cache)
 			}
 			list := dto.AppList{LastModified: tc.version, Apps: []dto.AppDefine{{Icon: "https://cdn.example/mysql.png", AppProperty: dto.AppProperty{Key: "mysql"}}}}
 			var archive bytes.Buffer
 			zw := zip.NewWriter(&archive)
-			entry, err := zw.Create("1panel.json")
+			entry, err := zw.Create("zhiops.json")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -68,10 +68,10 @@ func TestAppStoreIndexUsesCacheUntilRevisionChanges(t *testing.T) {
 			var versionCalls, zipCalls atomic.Int32
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
-				case strings.HasSuffix(r.URL.Path, "1panel.json.version.txt"):
+				case strings.HasSuffix(r.URL.Path, "zhiops.json.version.txt"):
 					versionCalls.Add(1)
 					_, _ = io.WriteString(w, strconv.Itoa(tc.version))
-				case strings.HasSuffix(r.URL.Path, "1panel.json.zip"):
+				case strings.HasSuffix(r.URL.Path, "zhiops.json.zip"):
 					zipCalls.Add(1)
 					if tc.failZIP {
 						w.WriteHeader(http.StatusServiceUnavailable)

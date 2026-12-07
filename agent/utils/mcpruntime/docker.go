@@ -30,7 +30,7 @@ import (
 )
 
 const (
-	ImageRepository = "1panel/mcp-server"
+	ImageRepository = "ghcr.io/qq563778000-lgtm/zhiops-mcp-server"
 	ContainerName   = "zhiops-mcp"
 	previousName    = "zhiops-mcp-previous"
 	SocketDirectory = "/etc/zhiops/mcp-runtime"

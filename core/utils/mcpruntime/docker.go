@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	DockerImageRepository = "1panel/mcp-server"
+	DockerImageRepository = "ghcr.io/qq563778000-lgtm/zhiops-mcp-server"
 	DefaultDockerImage    = DockerImageRepository + ":v2.0.0"
 	DockerContainerName   = "zhiops-mcp"
 	dockerAgentEndpoint   = "http://agent/internal/mcp/docker"

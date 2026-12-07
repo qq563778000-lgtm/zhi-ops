@@ -41,11 +41,11 @@ zhi-ops/
 ├── core/       # 平台核心服务（鉴权、路由代理、Web 静态资源托管、CLI）
 ├── agent/      # 节点运维代理（主机、网站、SSL、容器、数据库、防火墙等执行模块）
 ├── frontend/   # Web 管理前端
-├── scripts/    # 运维与诊断辅助脚本
-└── Makefile    # 统一构建脚本
+├── scripts/    # 运维、诊断与打包部署脚本（含 scripts/deploy）
+└── Makefile    # 统一构建与打包脚本
 ```
 
-## 本地构建与开发
+## 本地构建与打包部署
 
 ### 环境要求
 
@@ -53,28 +53,49 @@ zhi-ops/
 - Node.js >= 20 & npm
 - Linux 目标运行环境（跨平台编译支持通过 `GOOS=linux` 构建）
 
-### 构建步骤
+### 构建与打包步骤
 
 1. **构建前端静态资源**：
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run build:pro
 ```
 
-2. **编译后端二进制**（在项目根目录执行）：
+2. **编译并打包安装压缩包**（在项目根目录执行）：
 
 ```bash
-# Linux 本机构建
-make build_core_on_linux build_agent_on_linux
+# Linux 本机构建并生成 build/zhiops-<version>-linux-<arch>.tar.gz
+make package_on_linux
 
-# 或交叉编译 Linux amd64
+# 或仅编译二进制（支持交叉编译 Linux amd64/arm64）
 cd core && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o ../build/zhiops-core ./cmd/server/main.go
 cd ../agent && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o ../build/zhiops-agent ./cmd/server/main.go
 ```
 
-3. **常用环境变量覆盖**（私有化仓库源可选配置）：
+3. **部署安装与服务管理**（解压发布包后在目标 Linux 主机执行）：
+
+```bash
+tar -xzf zhiops-<version>-linux-<arch>.tar.gz
+cd zhiops-<version>-linux-<arch>
+sudo bash install.sh
+
+# 常用管理命令
+zhictl status
+zhictl user-info
+zhictl restart all
+```
+
+4. **私有化配套 GitHub 资源仓库（默认源）**：
+
+- 应用商店：`https://github.com/qq563778000-lgtm/zhi-ops-appstore`（`dist` 分支）
+- 公共资源：`https://github.com/qq563778000-lgtm/zhi-ops-resources`（脚本、GeoIP、语言包、vLLM/精选模型清单）
+- MCP 服务：`https://github.com/qq563778000-lgtm/zhiops-mcp`（容器镜像：`ghcr.io/qq563778000-lgtm/zhiops-mcp-server:v2.0.0`）
+- ACME 证书库：`https://github.com/qq563778000-lgtm/lego`
+- KVM 辅助组件：`https://github.com/qq563778000-lgtm/zhi-ops/releases/tag/assets-v1`
+
+5. **环境变量覆盖**（可选内网镜像源配置）：
 
 - `ZHIOPS_REPO_URL`：自定义安装包与发布元数据仓库地址
 - `ZHIOPS_RESOURCE_URL`：自定义公共资源下载仓库地址

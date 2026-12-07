@@ -41,35 +41,17 @@ func RepoURL() string {
 	if custom := strings.TrimSpace(os.Getenv("ZHIOPS_REPO_URL")); custom != "" {
 		return strings.TrimRight(custom, "/")
 	}
-	if CONF.Base.IsEnterprise {
-		return "https://resource.fit2cloud.com/1panel/package/enterprise"
-	}
-	if CONF.Base.Edition != "intl" {
-		return "https://resource.fit2cloud.com/1panel/package/v2"
-	}
-	return "https://resource.1panel.pro/v2"
+	return "https://github.com/qq563778000-lgtm/zhi-ops/releases/download"
 }
 func ResourceURL() string {
 	if custom := strings.TrimSpace(os.Getenv("ZHIOPS_RESOURCE_URL")); custom != "" {
 		return strings.TrimRight(custom, "/")
 	}
-	if CONF.Base.IsEnterprise {
-		return "https://resource.fit2cloud.com/1panel/resource/v2"
-	}
-	if CONF.Base.Edition != "intl" {
-		return "https://resource.fit2cloud.com/1panel/resource/v2"
-	}
-	return "https://resource.1panel.pro/v2/resource"
+	return "https://raw.githubusercontent.com/qq563778000-lgtm/zhi-ops-resources/main"
 }
 func AppRepoURL() string {
 	if custom := strings.TrimSpace(os.Getenv("ZHIOPS_APP_REPO_URL")); custom != "" {
 		return strings.TrimRight(custom, "/")
 	}
-	if CONF.Base.IsEnterprise {
-		return "https://apps-assets.fit2cloud.com"
-	}
-	if CONF.Base.Edition != "intl" {
-		return "https://apps-assets.fit2cloud.com"
-	}
-	return "https://apps.1panel.pro"
+	return "https://raw.githubusercontent.com/qq563778000-lgtm/zhi-ops-appstore/dist"
 }

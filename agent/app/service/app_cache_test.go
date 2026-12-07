@@ -90,8 +90,8 @@ func appCacheTestWrite(t *testing.T, name, content string) {
 
 func TestAppDownloadURLPreservesSourceQuery(t *testing.T) {
 	for _, rawURL := range []string{
-		"https://apps.1panel.pro/php/8/php-8.tar.gz",
-		"https://apps.1panel.pro/php/8/php-8.tar.gz?token=a%2Bb&region=intl&v=old#archive",
+		"https://apps.zhiops.local/php/8/php-8.tar.gz",
+		"https://apps.zhiops.local/php/8/php-8.tar.gz?token=a%2Bb&region=intl&v=old#archive",
 	} {
 		t.Run(rawURL, func(t *testing.T) {
 			got, err := appDownloadURL(rawURL, "42 /next")
@@ -110,7 +110,7 @@ func TestAppDownloadURLPreservesSourceQuery(t *testing.T) {
 			}
 		})
 	}
-	if _, err := appDownloadURL("https://apps.1panel.pro/%zz", "42"); err == nil {
+	if _, err := appDownloadURL("https://apps.zhiops.local/%zz", "42"); err == nil {
 		t.Fatal("invalid source URL was accepted")
 	}
 }

@@ -60,11 +60,11 @@ func ResolveImage(image, imageType, tag string) string {
 		case strings.TrimPrefix(qwen38VersionSuffix, "-"):
 			defaultImage = "vllm/vllm-openai:" + versionTag
 		case "optimized-for-ds-v4-flash":
-			defaultImage = "1panel/vllm-gb10-dual-node:" + strings.TrimPrefix(tag, "v")
+			defaultImage = "ghcr.io/qq563778000-lgtm/zhiops-vllm-gb10-dual-node:" + strings.TrimPrefix(tag, "v")
 		case "optimized-for-2-gb10-ds-v4-flash", "optimized-for-4-gb10-ds-v4.1-flash":
-			defaultImage = "1panel/vllm:" + strings.TrimPrefix(tag, "v")
+			defaultImage = "ghcr.io/qq563778000-lgtm/zhiops-vllm:" + strings.TrimPrefix(tag, "v")
 		case "optimized-for-ds-v4.1-flash":
-			defaultImage = "1panel/vllm:" + tag
+			defaultImage = "ghcr.io/qq563778000-lgtm/zhiops-vllm:" + tag
 		}
 		if defaultImage != "vllm/vllm-openai:"+tag && image == "vllm/vllm-openai:"+tag {
 			image = ""
