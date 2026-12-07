@@ -36,12 +36,12 @@ jobs:
             core/go.sum
             agent/go.sum
 
-      - name: Type-check and build frontend
+      - name: Build and type-check frontend
         working-directory: frontend
         run: |
           npm ci
-          npm run type-check
           npm run build:pro
+          npm run type-check
 
       - name: Prepare VM helper binaries
         run: bash agent/utils/vm/helper/prepare.sh
