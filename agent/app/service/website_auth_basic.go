@@ -864,6 +864,7 @@ func collectSyncedPathAuthConfigs(
 		}
 		oldContents[confPath] = content
 		before := nginx.DumpConfig(config, nginx.IndentedStyle)
+		applyPathAuthLocationMatch(location, location.Match)
 		if err = syncPathAuthSensitiveDeny(location, server); err != nil {
 			return nil, nil, err
 		}
