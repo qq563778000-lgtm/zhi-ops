@@ -1,0 +1,40 @@
+name: 'Feature Request'
+description: 'Suggest an idea or improvement'
+title: '[Feature] '
+body:
+  - type: markdown
+    attributes:
+      value: "## Environment Information"
+  - type: dropdown
+    validations:
+      required: true
+    attributes:
+      label: "Component"
+      description: "Please select the component you want to give feedback on."
+      options:
+        - "ZhiOps (Zhi运维平台)"
+        - "AI Gateway"
+        - "Other"
+  - type: input
+    validations:
+      required: true
+    attributes:
+      label: "Version"
+      description: |
+        Log in to the ZhiOps Web console and check the current version at the bottom right of the page,
+        or run `zhictl version` on the host.
+  - type: markdown
+    attributes:
+      value: "## Detailed Information"
+  - type: textarea
+    attributes:
+      label: "Please describe your needs or suggestions for improvements"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Please describe the solution you suggest"
+  - type: textarea
+    attributes:
+      label: "Additional Information"
+      description: "Any additional context, screenshots, or examples."

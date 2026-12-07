@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 415" width="500" height="415">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B4FE0" />
+      <stop offset="55%" stop-color="#1677FF" />
+      <stop offset="100%" stop-color="#3B9BFF" />
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#F0F6FF" stop-opacity="0.92" />
+    </linearGradient>
+    <linearGradient id="glassGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.08" />
+    </linearGradient>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#06296B" flood-opacity="0.22" />
+    </filter>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="500" height="415" fill="url(#bgGrad)" />
+  <rect width="500" height="415" fill="url(#grid)" />
+
+  <!-- Ambient shapes -->
+  <circle cx="430" cy="60" r="110" fill="#FFFFFF" fill-opacity="0.06" />
+  <circle cx="70" cy="370" r="130" fill="#FFFFFF" fill-opacity="0.06" />
+
+  <!-- Top-left Brand Header -->
+  <g transform="translate(32, 28)">
+    <path d="M16 1L29 8.5V23.5L16 31L3 23.5V8.5L16 1ZM16 4L5.6 10V22L16 28L26.4 22V10L16 4Z" fill="#FFFFFF" />
+    <path d="M10.4 10.8H21.6V13.4L14.2 19.6H21.8V22H10.2V19.4L17.6 13.2H10.4V10.8Z" fill="#FFFFFF" />
+    <text x="40" y="22.5" fill="#FFFFFF" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="18" font-weight="600" letter-spacing="0.5">Zhi运维平台</text>
+  </g>
+
+  <!-- Main Dashboard Illustration Card -->
+  <g filter="url(#shadow)" transform="translate(64, 96)">
+    <rect x="0" y="0" width="332" height="224" rx="14" fill="url(#cardGrad)" />
+
+    <!-- Top window bar -->
+    <rect x="0" y="0" width="332" height="30" rx="14" fill="#E8F1FF" />
+    <rect x="0" y="16" width="332" height="14" fill="#E8F1FF" />
+    <circle cx="18" cy="15" r="4" fill="#FF6B6B" />
+    <circle cx="32" cy="15" r="4" fill="#FFD166" />
+    <circle cx="46" cy="15" r="4" fill="#06D6A0" />
+    <rect x="74" y="10" width="110" height="10" rx="5" fill="#CFE1FF" />
+
+    <!-- Sidebar strip -->
+    <rect x="14" y="42" width="54" height="168" rx="8" fill="#EDF4FF" />
+    <rect x="22" y="54" width="38" height="8" rx="4" fill="#1677FF" />
+    <rect x="22" y="72" width="32" height="7" rx="3.5" fill="#BDD4FA" />
+    <rect x="22" y="88" width="36" height="7" rx="3.5" fill="#BDD4FA" />
+    <rect x="22" y="104" width="28" height="7" rx="3.5" fill="#BDD4FA" />
+    <rect x="22" y="120" width="34" height="7" rx="3.5" fill="#BDD4FA" />
+
+    <!-- Metric Ring 1 -->
+    <rect x="82" y="42" width="110" height="78" rx="8" fill="#FFFFFF" stroke="#E2EEFF" />
+    <circle cx="116" cy="81" r="21" fill="none" stroke="#E8F1FF" stroke-width="6" />
+    <circle cx="116" cy="81" r="21" fill="none" stroke="#1677FF" stroke-width="6" stroke-dasharray="94 132" stroke-linecap="round" transform="rotate(-90 116 81)" />
+    <rect x="148" y="69" width="32" height="7" rx="3.5" fill="#1677FF" />
+    <rect x="148" y="83" width="24" height="6" rx="3" fill="#CBDDFB" />
+
+    <!-- Metric Ring 2 -->
+    <rect x="204" y="42" width="114" height="78" rx="8" fill="#FFFFFF" stroke="#E2EEFF" />
+    <circle cx="238" cy="81" r="21" fill="none" stroke="#E8F1FF" stroke-width="6" />
+    <circle cx="238" cy="81" r="21" fill="none" stroke="#06D6A0" stroke-width="6" stroke-dasharray="106 132" stroke-linecap="round" transform="rotate(-90 238 81)" />
+    <rect x="270" y="69" width="34" height="7" rx="3.5" fill="#06D6A0" />
+    <rect x="270" y="83" width="26" height="6" rx="3" fill="#CBDDFB" />
+
+    <!-- Traffic Bar Chart -->
+    <rect x="82" y="132" width="236" height="78" rx="8" fill="#FFFFFF" stroke="#E2EEFF" />
+    <path d="M98 188 Q134 156 170 172 T242 152 T302 164" fill="none" stroke="#1677FF" stroke-width="3" stroke-linecap="round" />
+    <rect x="98" y="192" width="14" height="8" rx="2" fill="#DCEBFF" />
+    <rect x="122" y="182" width="14" height="18" rx="2" fill="#BFD9FF" />
+    <rect x="146" y="176" width="14" height="24" rx="2" fill="#8CBEFF" />
+    <rect x="170" y="184" width="14" height="16" rx="2" fill="#BFD9FF" />
+    <rect x="194" y="168" width="14" height="32" rx="2" fill="#5CA2FF" />
+    <rect x="218" y="160" width="14" height="40" rx="2" fill="#1677FF" />
+    <rect x="242" y="170" width="14" height="30" rx="2" fill="#5CA2FF" />
+    <rect x="266" y="178" width="14" height="22" rx="2" fill="#8CBEFF" />
+    <rect x="290" y="166" width="14" height="34" rx="2" fill="#1677FF" />
+  </g>
+
+  <!-- Floating Shield / SSL Badge -->
+  <g filter="url(#shadow)" transform="translate(362, 74)">
+    <rect x="0" y="0" width="84" height="84" rx="18" fill="url(#glassGrad)" stroke="#FFFFFF" stroke-opacity="0.35" />
+    <path d="M42 18L62 26V42C62 54.5 53.5 65.2 42 69C30.5 65.2 22 54.5 22 42V26L42 18Z" fill="#FFFFFF" fill-opacity="0.95" />
+    <path d="M35.5 43.5L40 48L49.5 37.5" fill="none" stroke="#1677FF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+
+  <!-- Floating Node Status Pill -->
+  <g filter="url(#shadow)" transform="translate(32, 294)">
+    <rect x="0" y="0" width="154" height="54" rx="12" fill="url(#glassGrad)" stroke="#FFFFFF" stroke-opacity="0.35" />
+    <circle cx="24" cy="27" r="7" fill="#06D6A0" />
+    <rect x="42" y="18" width="90" height="7" rx="3.5" fill="#FFFFFF" fill-opacity="0.92" />
+    <rect x="42" y="31" width="62" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.65" />
+  </g>
+
+  <!-- Bottom Caption -->
+  <text x="250" y="382" text-anchor="middle" fill="#FFFFFF" fill-opacity="0.88" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" letter-spacing="1">标准化 · 私有化 · 安全可控的服务器运维平台</text>
+</svg>
