@@ -3,6 +3,9 @@
         <el-form ref="formRef" :model="form" :rules="rules" label-width="150px" label-position="left">
             <el-form-item :label="$t('hostNginx.siteFileName')" prop="fileName">
                 <el-input v-model="form.fileName" :disabled="isEdit" placeholder="e.g. api.example.com.conf" />
+                <div v-if="isEdit && form.filePath" class="mt-1 font-mono text-xs text-gray-400">
+                    {{ form.filePath }}
+                </div>
             </el-form-item>
 
             <el-form-item :label="$t('hostNginx.siteMode')">
@@ -269,6 +272,7 @@ const pickField = ref('');
 
 const form = reactive<HostNginx.SiteSaveReq>({
     fileName: '',
+    filePath: '',
     mode: 'proxy',
     serverName: '_',
     listenPort: 80,
@@ -418,6 +422,7 @@ const acceptParams = async (site?: HostNginx.SiteItem, opts?: { javaAppID?: numb
         const clonedName = `${site.fileName.replace(/\.conf$/i, '')}-copy.conf`;
         Object.assign(form, {
             fileName: isClone ? clonedName : site.fileName,
+            filePath: isClone ? '' : site.filePath || '',
             mode: 'raw',
             serverName: site.serverNames?.[0] || '_',
             listenPort: 80,
@@ -447,6 +452,7 @@ const acceptParams = async (site?: HostNginx.SiteItem, opts?: { javaAppID?: numb
         isEdit.value = false;
         Object.assign(form, {
             fileName: '',
+            filePath: '',
             mode: 'proxy',
             serverName: '_',
             listenPort: 80,

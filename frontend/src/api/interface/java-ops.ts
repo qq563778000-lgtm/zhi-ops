@@ -136,11 +136,46 @@ export namespace JavaOps {
         logPath: string;
         serviceName: string;
         maxBackups: number;
+        adopted: boolean;
+        preserveScripts: boolean;
+        pidFile: string;
+        unitPath: string;
         status: string;
         pid: number;
         memoryMB: number;
         message: string;
         remark: string;
+    }
+
+    export interface JavaAppScanItem {
+        key: string;
+        sourceType: string;
+        name: string;
+        displayName: string;
+        deployMode: 'service' | 'traditional';
+        appType: 'jar' | 'war' | 'custom';
+        serviceName: string;
+        unitPath: string;
+        pid: number;
+        port: number;
+        ports: number[];
+        memoryMB: number;
+        workDir: string;
+        packagePath: string;
+        customJavaHome: string;
+        javaBin: string;
+        jvmOpts: string;
+        programArgs: string;
+        customCmd: string;
+        runUser: string;
+        logPath: string;
+        pidFile: string;
+        commandLine: string;
+        running: boolean;
+        autoStart: boolean;
+        alreadyManaged: boolean;
+        managedAppID?: number;
+        managedAppName?: string;
     }
 
     export interface JavaAppCreate {
@@ -189,7 +224,36 @@ export namespace JavaOps {
         logPath?: string;
         serviceName?: string;
         maxBackups?: number;
+        preserveScripts?: boolean;
+        pidFile?: string;
         restartAfter?: boolean;
+        remark?: string;
+    }
+
+    export interface JavaAppAdoptReq {
+        name: string;
+        displayName?: string;
+        deployMode: 'service' | 'traditional';
+        appType: 'jar' | 'war' | 'custom';
+        jdkID?: number;
+        customJavaHome?: string;
+        workDir: string;
+        packagePath?: string;
+        version?: string;
+        customCmd?: string;
+        port?: number;
+        jvmOpts?: string;
+        programArgs?: string;
+        envVars?: EnvItem[];
+        runUser?: string;
+        autoStart?: boolean;
+        healthCheckURL?: string;
+        logPath?: string;
+        serviceName?: string;
+        unitPath?: string;
+        pidFile?: string;
+        maxBackups?: number;
+        preserveScripts: boolean;
         remark?: string;
     }
 

@@ -54,6 +54,7 @@ type HostNginxUpstreamServer struct {
 
 type HostNginxSiteSaveReq struct {
 	FileName          string                    `json:"fileName"`
+	FilePath          string                    `json:"filePath"`
 	Mode              string                    `json:"mode"` // "proxy" | "static" | "raw"
 	ServerName        string                    `json:"serverName"`
 	ListenPort        int                       `json:"listenPort"`
@@ -84,11 +85,13 @@ type HostNginxSiteSaveReq struct {
 
 type HostNginxSiteToggleReq struct {
 	FileName string `json:"fileName" validate:"required"`
+	FilePath string `json:"filePath"`
 	Enable   bool   `json:"enable"`
 }
 
 type HostNginxSiteDeleteReq struct {
 	FileName string `json:"fileName" validate:"required"`
+	FilePath string `json:"filePath"`
 }
 
 type HostNginxSnapshotCreateReq struct {

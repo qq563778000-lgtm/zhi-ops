@@ -24,6 +24,8 @@ type HostNginxOverview struct {
 	RequestsTotal      *int     `json:"requestsTotal,omitempty"`
 	StubStatusRaw      string   `json:"stubStatusRaw,omitempty"`
 	DetectedCandidates []string `json:"detectedCandidates"`
+	SiteDirs           []string `json:"siteDirs"`
+	InlineServerCount  int      `json:"inlineServerCount"`
 }
 
 type HostNginxOperateRes struct {
@@ -48,6 +50,9 @@ type HostNginxPerfConfig struct {
 type HostNginxSiteItem struct {
 	FileName    string   `json:"fileName"`
 	FilePath    string   `json:"filePath"`
+	SourceDir   string   `json:"sourceDir"`
+	IsSymlink   bool     `json:"isSymlink"`
+	LinkTarget  string   `json:"linkTarget,omitempty"`
 	Enabled     bool     `json:"enabled"`
 	ServerNames []string `json:"serverNames"`
 	Listen      []string `json:"listen"`

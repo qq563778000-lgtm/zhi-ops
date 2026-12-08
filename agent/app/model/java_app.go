@@ -22,10 +22,14 @@ type JavaApp struct {
 	HealthCheckURL string `json:"healthCheckURL"`
 	LogPath        string `json:"logPath"`
 	ServiceName    string `json:"serviceName"`
-	MaxBackups     int    `gorm:"default:5" json:"maxBackups"`
-	Status         string `gorm:"not null;default:'Stopped'" json:"status"`
-	Message        string `gorm:"type:text" json:"message"`
-	Remark         string `json:"remark"`
+	MaxBackups      int    `gorm:"default:5" json:"maxBackups"`
+	Adopted         bool   `gorm:"default:false" json:"adopted"`
+	PreserveScripts bool   `gorm:"default:false" json:"preserveScripts"`
+	PidFile         string `json:"pidFile"`
+	UnitPath        string `json:"unitPath"`
+	Status          string `gorm:"not null;default:'Stopped'" json:"status"`
+	Message         string `gorm:"type:text" json:"message"`
+	Remark          string `json:"remark"`
 }
 
 func (JavaApp) TableName() string {

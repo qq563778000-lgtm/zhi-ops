@@ -131,6 +131,15 @@
                             </el-descriptions-item>
                             <el-descriptions-item :label="$t('hostNginx.confDDir')">
                                 <span class="font-mono text-xs">{{ overview.confDDir || '-' }}</span>
+                                <el-tooltip
+                                    v-if="(overview.siteDirs?.length || 0) > 1"
+                                    :content="overview.siteDirs?.join(', ')"
+                                    placement="top"
+                                >
+                                    <el-tag size="small" type="info" class="ml-1">
+                                        +{{ (overview.siteDirs?.length || 1) - 1 }} {{ $t('hostNginx.extraDirs') }}
+                                    </el-tag>
+                                </el-tooltip>
                             </el-descriptions-item>
                             <el-descriptions-item :label="$t('hostNginx.serviceName')">
                                 {{ overview.serviceName || 'nginx' }}
@@ -165,6 +174,22 @@
                     <el-tabs v-if="overview.installed" v-model="activeTab" @tab-change="onTabChange">
                         <!-- 1. Sites & Reverse Proxy -->
                         <el-tab-pane :label="$t('hostNginx.tabSites')" name="sites">
+                            <el-alert
+                                v-if="(overview.inlineServerCount || 0) > 0"
+                                type="info"
+                                show-icon
+                                :closable="false"
+                                class="mb-3"
+                            >
+                                <template #title>
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <span>{{ $t('hostNginx.inlineServerNotice', [overview.inlineServerCount]) }}</span>
+                                        <el-button size="small" type="primary" plain @click="jumpToMainConf">
+                                            {{ $t('hostNginx.gotoMainConf') }}
+                                        </el-button>
+                                    </div>
+                                </template>
+                            </el-alert>
                             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                                 <el-button type="primary" @click="openCreateSite">
                                     {{ $t('hostNginx.createSite') }}
@@ -183,7 +208,23 @@
                                 <template #empty>
                                     <el-empty :description="$t('commons.msg.noneData')" />
                                 </template>
-                                <el-table-column :label="$t('hostNginx.siteFileName')" prop="fileName" min-width="170" />
+                                <el-table-column :label="$t('hostNginx.siteFileName')" min-width="210" show-overflow-tooltip>
+                                    <template #default="{ row }">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="font-medium">{{ row.fileName }}</span>
+                                            <el-tag v-if="row.sourceDir" size="small" type="info" effect="plain">
+                                                {{ row.sourceDir }}
+                                            </el-tag>
+                                            <el-tooltip
+                                                v-if="row.isSymlink"
+                                                :content="row.linkTarget || 'symlink'"
+                                                placement="top"
+                                            >
+                                                <el-tag size="small" type="warning" effect="plain">symlink</el-tag>
+                                            </el-tooltip>
+                                        </div>
+                                    </template>
+                                </el-table-column>
                                 <el-table-column :label="$t('hostNginx.serverName')" min-width="180" show-overflow-tooltip>
                                     <template #default="{ row }">
                                         {{ row.serverNames?.join(', ') || '_' }}
@@ -780,6 +821,11 @@ const onTabChange = (tab: string | number) => {
     else if (tab === 'logs') loadLogs();
 };
 
+const jumpToMainConf = () => {
+    activeTab.value = 'mainConf';
+    loadMainConf();
+};
+
 const doOperate = async (op: 'start' | 'stop' | 'restart' | 'reload' | 'test' | 'enable' | 'disable') => {
     loading.value = true;
     try {
@@ -822,7 +868,7 @@ const openSitePreview = (row: HostNginx.SiteItem) => {
 };
 
 const handleToggleSite = async (row: HostNginx.SiteItem, val: boolean) => {
-    await toggleHostNginxSite(row.fileName, val);
+    await toggleHostNginxSite(row.fileName, val, row.filePath);
     MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
     await loadSites();
 };
@@ -831,7 +877,7 @@ const handleDeleteSite = async (row: HostNginx.SiteItem) => {
     await ElMessageBox.confirm(i18n.global.t('commons.msg.delete'), i18n.global.t('commons.msg.infoTitle'), {
         type: 'warning',
     });
-    await deleteHostNginxSite(row.fileName);
+    await deleteHostNginxSite(row.fileName, row.filePath);
     MsgSuccess(i18n.global.t('commons.msg.deleteSuccess'));
     await loadSites();
 };

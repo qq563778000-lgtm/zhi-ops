@@ -23,6 +23,8 @@ export namespace HostNginx {
         requestsTotal?: number;
         stubStatusRaw?: string;
         detectedCandidates: string[];
+        siteDirs?: string[];
+        inlineServerCount?: number;
     }
 
     export interface ProfileReq {
@@ -75,6 +77,9 @@ export namespace HostNginx {
     export interface SiteItem {
         fileName: string;
         filePath: string;
+        sourceDir?: string;
+        isSymlink?: boolean;
+        linkTarget?: string;
         enabled: boolean;
         serverNames: string[];
         listen: string[];
@@ -87,6 +92,7 @@ export namespace HostNginx {
 
     export interface SiteSaveReq {
         fileName: string;
+        filePath?: string;
         mode: 'proxy' | 'static' | 'raw';
         serverName?: string;
         listenPort?: number;

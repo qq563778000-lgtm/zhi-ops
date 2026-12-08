@@ -30,3 +30,10 @@ var AddJavaAndHostNginxOps = &gormigrate.Migration{
 		return nil
 	},
 }
+
+var AddJavaAppAdoptionColumns = &gormigrate.Migration{
+	ID: "20261209-add-java-app-adoption",
+	Migrate: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.JavaApp{})
+	},
+}

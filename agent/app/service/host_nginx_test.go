@@ -3,10 +3,13 @@ package service
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/qq563778000-lgtm/zhi-ops/agent/app/dto/request"
+	"github.com/qq563778000-lgtm/zhi-ops/agent/app/dto/response"
+	"github.com/qq563778000-lgtm/zhi-ops/agent/app/model"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/global"
 )
 
@@ -231,3 +234,154 @@ http {
 		t.Fatalf("expected existing include mime.types preserved:\n%s", updated)
 	}
 }
+
+func TestListAllHostNginxSitesMultiDirAndInlineCount(t *testing.T) {
+	tmp := t.TempDir()
+	confPath := filepath.Join(tmp, "nginx.conf")
+	confDDir := filepath.Join(tmp, "conf.d")
+	sitesEnabledDir := filepath.Join(tmp, "sites-enabled")
+	sitesAvailableDir := filepath.Join(tmp, "sites-available")
+	vhostDir := filepath.Join(tmp, "vhost")
+	customVhostsDir := filepath.Join(tmp, "custom-vhosts")
+
+	for _, d := range []string{confDDir, sitesEnabledDir, sitesAvailableDir, vhostDir, customVhostsDir} {
+		if err := os.MkdirAll(d, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mainConf := `worker_processes 1;
+events { worker_connections 512; }
+http {
+    include ` + filepath.ToSlash(filepath.Join(confDDir, "*.conf")) + `;
+    include ` + filepath.ToSlash(filepath.Join(sitesEnabledDir, "*")) + `;
+    include ` + filepath.ToSlash(filepath.Join(customVhostsDir, "*.conf")) + `;
+    server {
+        listen 8089;
+        server_name inline.local;
+        location / { return 200 "inline"; }
+    }
+}
+`
+	if err := os.WriteFile(confPath, []byte(mainConf), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if gotInline := countInlineNginxServers(confPath); gotInline != 1 {
+		t.Fatalf("countInlineNginxServers got %d, want 1", gotInline)
+	}
+
+	_ = os.WriteFile(filepath.Join(confDDir, "api.conf"), []byte("server { listen 80; server_name api.local; }\n"), 0644)
+	_ = os.WriteFile(filepath.Join(confDDir, "ignored.conf.bak"), []byte("server { listen 81; }\n"), 0644)
+	_ = os.WriteFile(filepath.Join(confDDir, "ignored.conf.dpkg-old"), []byte("server { listen 82; }\n"), 0644)
+	_ = os.WriteFile(filepath.Join(vhostDir, "shop.local.conf"), []byte("server { listen 80; server_name shop.local; }\n"), 0644)
+	_ = os.WriteFile(filepath.Join(customVhostsDir, "ext.conf"), []byte("server { listen 80; server_name ext.local; }\n"), 0644)
+
+	// Debian/Ubuntu extensionless site files
+	defaultAvail := filepath.Join(sitesAvailableDir, "default")
+	inactiveAvail := filepath.Join(sitesAvailableDir, "inactive-site")
+	_ = os.WriteFile(defaultAvail, []byte("server { listen 80 default_server; server_name _; }\n"), 0644)
+	_ = os.WriteFile(inactiveAvail, []byte("server { listen 80; server_name inactive.local; }\n"), 0644)
+
+	symlinkCreated := true
+	defaultEnabledLink := filepath.Join(sitesEnabledDir, "default")
+	if err := os.Symlink(defaultAvail, defaultEnabledLink); err != nil {
+		if runtime.GOOS == "windows" {
+			symlinkCreated = false
+			t.Logf("skipping symlink assertion on Windows due to privilege: %v", err)
+			// Place regular file in sites-enabled so extensionless test still exercises sites-enabled
+			_ = os.WriteFile(defaultEnabledLink, []byte("server { listen 80 default_server; server_name _; }\n"), 0644)
+		} else {
+			t.Fatalf("os.Symlink failed: %v", err)
+		}
+	}
+
+	prof := hostNginxProfile{
+		ConfPath: confPath,
+		ConfDDir: confDDir,
+	}
+	sites := listAllHostNginxSites(prof)
+
+	byPath := make(map[string]response.HostNginxSiteItem, len(sites))
+	for _, s := range sites {
+		byPath[filepath.Clean(s.FilePath)] = s
+	}
+
+	if _, ok := byPath[filepath.Clean(filepath.Join(confDDir, "ignored.conf.bak"))]; ok {
+		t.Fatalf("backup file .bak should be skipped")
+	}
+	if _, ok := byPath[filepath.Clean(filepath.Join(confDDir, "ignored.conf.dpkg-old"))]; ok {
+		t.Fatalf(".dpkg-old file should be skipped")
+	}
+
+	if s, ok := byPath[filepath.Clean(filepath.Join(vhostDir, "shop.local.conf"))]; !ok || !s.Enabled || s.SourceDir != "vhost" {
+		t.Fatalf("expected enabled vhost/shop.local.conf, got %+v (found=%v)", s, ok)
+	}
+	if s, ok := byPath[filepath.Clean(filepath.Join(customVhostsDir, "ext.conf"))]; !ok || !s.Enabled || s.SourceDir != "custom-vhosts" {
+		t.Fatalf("expected enabled include dir custom-vhosts/ext.conf, got %+v (found=%v)", s, ok)
+	}
+	if s, ok := byPath[filepath.Clean(defaultEnabledLink)]; !ok || !s.Enabled || s.SourceDir != "sites-enabled" {
+		t.Fatalf("expected enabled extensionless sites-enabled/default, got %+v (found=%v)", s, ok)
+	} else if symlinkCreated && !s.IsSymlink {
+		t.Fatalf("expected IsSymlink=true for sites-enabled/default")
+	}
+	if symlinkCreated {
+		if _, dupAvail := byPath[filepath.Clean(defaultAvail)]; dupAvail {
+			t.Fatalf("sites-available/default should be deduplicated when linked from sites-enabled/default")
+		}
+	}
+	if s, ok := byPath[filepath.Clean(inactiveAvail)]; !ok || s.Enabled || s.SourceDir != "sites-available" {
+		t.Fatalf("expected disabled sites-available/inactive-site, got %+v (found=%v)", s, ok)
+	}
+}
+
+func TestSyncWebsiteSSLToHostNginxProfile(t *testing.T) {
+	tmp := t.TempDir()
+	confPath := filepath.Join(tmp, "nginx.conf")
+	confDDir := filepath.Join(tmp, "conf.d")
+	if err := os.MkdirAll(confDDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(confPath, []byte("worker_processes 1;\nevents {}\nhttp {}\n"), 0644)
+
+	prof := hostNginxProfile{
+		ConfPath: confPath,
+		ConfDDir: confDDir,
+	}
+	sslItem := &model.WebsiteSSL{
+		BaseModel:     model.BaseModel{ID: 42},
+		PrimaryDomain: "api.example.com",
+		Pem:           "---NEW CERT PEM---",
+		PrivateKey:    "---NEW PRIVATE KEY---",
+	}
+	certPath, keyPath := hostNginxSSLPathsForRecord(prof, sslItem)
+	if err := os.MkdirAll(filepath.Dir(certPath), 0755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(certPath, []byte("---OLD CERT---"), 0644)
+	_ = os.WriteFile(keyPath, []byte("---OLD KEY---"), 0600)
+
+	if err := syncWebsiteSSLToHostNginxProfile(prof, sslItem); err != nil {
+		t.Fatalf("syncWebsiteSSLToHostNginxProfile failed: %v", err)
+	}
+	gotCert, _ := os.ReadFile(certPath)
+	gotKey, _ := os.ReadFile(keyPath)
+	if string(gotCert) != sslItem.Pem || string(gotKey) != sslItem.PrivateKey {
+		t.Fatalf("SSL files not synced: cert=%q key=%q", string(gotCert), string(gotKey))
+	}
+
+	// Unreferenced SSL record that wasn't materialized should be a no-op
+	otherSSL := &model.WebsiteSSL{
+		BaseModel:     model.BaseModel{ID: 99},
+		PrimaryDomain: "unreferenced.example.com",
+		Pem:           "---CERT---",
+		PrivateKey:    "---KEY---",
+	}
+	if err := syncWebsiteSSLToHostNginxProfile(prof, otherSSL); err != nil {
+		t.Fatalf("expected no-op for unreferenced SSL, got %v", err)
+	}
+	otherCert, _ := hostNginxSSLPathsForRecord(prof, otherSSL)
+	if fileExistsNonDir(otherCert) {
+		t.Fatalf("unreferenced SSL should not create %s", otherCert)
+	}
+}
+

@@ -91,12 +91,47 @@ type JavaAppInfo struct {
 	HealthCheckURL string                `json:"healthCheckURL"`
 	LogPath        string                `json:"logPath"`
 	ServiceName    string                `json:"serviceName"`
-	MaxBackups     int                   `json:"maxBackups"`
-	Status         string                `json:"status"`
-	PID            int                   `json:"pid"`
-	MemoryMB       float64               `json:"memoryMB"`
-	Message        string                `json:"message"`
-	Remark         string                `json:"remark"`
+	MaxBackups      int                   `json:"maxBackups"`
+	Adopted         bool                  `json:"adopted"`
+	PreserveScripts bool                  `json:"preserveScripts"`
+	PidFile         string                `json:"pidFile"`
+	UnitPath        string                `json:"unitPath"`
+	Status          string                `json:"status"`
+	PID             int                   `json:"pid"`
+	MemoryMB        float64               `json:"memoryMB"`
+	Message         string                `json:"message"`
+	Remark          string                `json:"remark"`
+}
+
+type JavaAppScanItem struct {
+	Key            string  `json:"key"`
+	SourceType     string  `json:"sourceType"`
+	Name           string  `json:"name"`
+	DisplayName    string  `json:"displayName"`
+	DeployMode     string  `json:"deployMode"`
+	AppType        string  `json:"appType"`
+	ServiceName    string  `json:"serviceName"`
+	UnitPath       string  `json:"unitPath"`
+	PID            int     `json:"pid"`
+	Port           int     `json:"port"`
+	Ports          []int   `json:"ports"`
+	MemoryMB       float64 `json:"memoryMB"`
+	WorkDir        string  `json:"workDir"`
+	PackagePath    string  `json:"packagePath"`
+	CustomJavaHome string  `json:"customJavaHome"`
+	JavaBin        string  `json:"javaBin"`
+	JvmOpts        string  `json:"jvmOpts"`
+	ProgramArgs    string  `json:"programArgs"`
+	CustomCmd      string  `json:"customCmd"`
+	RunUser        string  `json:"runUser"`
+	LogPath        string  `json:"logPath"`
+	PidFile        string  `json:"pidFile"`
+	CommandLine    string  `json:"commandLine"`
+	Running        bool    `json:"running"`
+	AutoStart      bool    `json:"autoStart"`
+	AlreadyManaged bool    `json:"alreadyManaged"`
+	ManagedAppID   uint    `json:"managedAppID,omitempty"`
+	ManagedAppName string  `json:"managedAppName,omitempty"`
 }
 
 type JavaAppBackupInfo struct {

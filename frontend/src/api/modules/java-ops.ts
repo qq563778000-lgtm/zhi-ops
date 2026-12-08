@@ -59,6 +59,14 @@ export const listAllJavaApps = () => {
     return http.get<JavaOps.JavaAppInfo[]>('/java/apps/all');
 };
 
+export const scanJavaApps = () => {
+    return http.get<JavaOps.JavaAppScanItem[]>('/java/apps/scan');
+};
+
+export const adoptJavaApp = (req: JavaOps.JavaAppAdoptReq) => {
+    return http.post<JavaOps.JavaAppInfo>('/java/apps/adopt', req, TimeoutEnum.T_3M);
+};
+
 export const getJavaApp = (id: number) => {
     return http.get<JavaOps.JavaAppInfo>(`/java/apps/${id}`);
 };
@@ -71,8 +79,8 @@ export const updateJavaApp = (req: JavaOps.JavaAppUpdate) => {
     return http.post<JavaOps.JavaAppInfo>('/java/apps/update', req, TimeoutEnum.T_3M);
 };
 
-export const deleteJavaApp = (id: number, removeWork = false) => {
-    return http.post('/java/apps/del', { id, removeWork });
+export const deleteJavaApp = (id: number, removeWork = false, removeUnit = false) => {
+    return http.post('/java/apps/del', { id, removeWork, removeUnit });
 };
 
 export const operateJavaApp = (id: number, operate: 'start' | 'stop' | 'restart' | 'enable' | 'disable') => {

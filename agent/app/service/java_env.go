@@ -634,12 +634,61 @@ func collectHostJdkCandidates() []string {
 		"/opt/zhiops/jdk",
 		"/usr/local/java",
 		"/usr/local",
+		"/app/jdk",
 	}
 	if global.Dir.BaseDir != "" {
 		searchRoots = append(searchRoots, filepath.Join(global.Dir.BaseDir, "jdk"))
 	}
+	addHomeManagerRoots := func(homeDir string) {
+		if strings.TrimSpace(homeDir) == "" {
+			return
+		}
+		searchRoots = append(searchRoots,
+			filepath.Join(homeDir, ".sdkman", "candidates", "java"),
+			filepath.Join(homeDir, ".jenv", "versions"),
+			filepath.Join(homeDir, ".jabba", "jdk"),
+			filepath.Join(homeDir, ".asdf", "installs", "java"),
+			filepath.Join(homeDir, ".local", "share", "mise", "installs", "java"),
+		)
+	}
+	if homeDir, err := os.UserHomeDir(); err == nil {
+		addHomeManagerRoots(homeDir)
+	}
+	addHomeManagerRoots("/root")
+	if homeUsers, err := os.ReadDir("/home"); err == nil {
+		for _, u := range homeUsers {
+			if u.IsDir() {
+				addHomeManagerRoots(filepath.Join("/home", u.Name()))
+			}
+		}
+	}
+
+	candidates = append(candidates, collectHostJdkCandidatesInRoots(searchRoots)...)
+	return candidates
+}
+
+func collectHostJdkCandidatesInRoots(searchRoots []string) []string {
+	var candidates []string
+	seenRoots := make(map[string]struct{})
+	checkDir := func(dir string) bool {
+		if fileExistsNonDir(filepath.Join(dir, "bin", "java")) {
+			candidates = append(candidates, dir)
+			return true
+		}
+		if fileExistsNonDir(filepath.Join(dir, "Contents", "Home", "bin", "java")) {
+			candidates = append(candidates, filepath.Join(dir, "Contents", "Home"))
+			return true
+		}
+		return false
+	}
 	for _, root := range searchRoots {
-		entries, err := os.ReadDir(root)
+		cleanRoot := filepath.Clean(root)
+		if _, dup := seenRoots[cleanRoot]; dup {
+			continue
+		}
+		seenRoots[cleanRoot] = struct{}{}
+
+		entries, err := os.ReadDir(cleanRoot)
 		if err != nil {
 			continue
 		}
@@ -647,9 +696,21 @@ func collectHostJdkCandidates() []string {
 			if !entry.IsDir() && entry.Type()&os.ModeSymlink == 0 {
 				continue
 			}
-			full := filepath.Join(root, entry.Name())
-			if fileExistsNonDir(filepath.Join(full, "bin", "java")) {
-				candidates = append(candidates, full)
+			full := filepath.Join(cleanRoot, entry.Name())
+			if checkDir(full) {
+				continue
+			}
+			// Also scan depth-2 subdirectories (e.g. /opt/vendor/jdk-17, /usr/lib/jvm/custom/jdk-21)
+			subEntries, subErr := os.ReadDir(full)
+			if subErr != nil {
+				continue
+			}
+			for _, sub := range subEntries {
+				if !sub.IsDir() && sub.Type()&os.ModeSymlink == 0 {
+					continue
+				}
+				subFull := filepath.Join(full, sub.Name())
+				checkDir(subFull)
 			}
 		}
 	}

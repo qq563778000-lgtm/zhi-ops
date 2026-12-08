@@ -111,9 +111,38 @@ type JavaAppUpdate struct {
 	HealthCheckURL string        `json:"healthCheckURL"`
 	LogPath        string        `json:"logPath"`
 	ServiceName    string        `json:"serviceName"`
-	MaxBackups     int           `json:"maxBackups"`
-	RestartAfter   bool          `json:"restartAfter"`
-	Remark         string        `json:"remark"`
+	MaxBackups      int           `json:"maxBackups"`
+	PreserveScripts *bool         `json:"preserveScripts"`
+	PidFile         string        `json:"pidFile"`
+	RestartAfter    bool          `json:"restartAfter"`
+	Remark          string        `json:"remark"`
+}
+
+type JavaAppAdoptReq struct {
+	Name            string        `json:"name" validate:"required"`
+	DisplayName     string        `json:"displayName"`
+	DeployMode      string        `json:"deployMode" validate:"required,oneof=service traditional"`
+	AppType         string        `json:"appType" validate:"required,oneof=jar war custom"`
+	JdkID           uint          `json:"jdkID"`
+	CustomJavaHome  string        `json:"customJavaHome"`
+	WorkDir         string        `json:"workDir" validate:"required"`
+	PackagePath     string        `json:"packagePath"`
+	Version         string        `json:"version"`
+	CustomCmd       string        `json:"customCmd"`
+	Port            int           `json:"port"`
+	JvmOpts         string        `json:"jvmOpts"`
+	ProgramArgs     string        `json:"programArgs"`
+	EnvVars         []Environment `json:"envVars"`
+	RunUser         string        `json:"runUser"`
+	AutoStart       bool          `json:"autoStart"`
+	HealthCheckURL  string        `json:"healthCheckURL"`
+	LogPath         string        `json:"logPath"`
+	ServiceName     string        `json:"serviceName"`
+	UnitPath        string        `json:"unitPath"`
+	PidFile         string        `json:"pidFile"`
+	MaxBackups      int           `json:"maxBackups"`
+	PreserveScripts bool          `json:"preserveScripts"`
+	Remark          string        `json:"remark"`
 }
 
 type JavaAppOperateReq struct {
@@ -124,6 +153,7 @@ type JavaAppOperateReq struct {
 type JavaAppDeleteReq struct {
 	ID         uint `json:"id" validate:"required"`
 	RemoveWork bool `json:"removeWork"`
+	RemoveUnit bool `json:"removeUnit"`
 }
 
 type JavaAppSwitchModeReq struct {

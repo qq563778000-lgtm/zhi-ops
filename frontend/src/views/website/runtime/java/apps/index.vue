@@ -49,6 +49,9 @@
                 <el-button type="primary" @click="openCreate">
                     {{ $t('javaOps.deployApp') }}
                 </el-button>
+                <el-button type="success" plain @click="openScanDialog">
+                    {{ $t('javaOps.scanAndAdopt') }}
+                </el-button>
                 <el-button plain @click="goHostNginx()">
                     {{ $t('javaOps.gotoHostNginx') }}
                 </el-button>
@@ -97,11 +100,19 @@
             :heightDiff="340"
         >
             <el-table-column type="selection" fix />
-            <el-table-column :label="$t('commons.table.name')" min-width="150" show-overflow-tooltip>
+            <el-table-column :label="$t('commons.table.name')" min-width="180" show-overflow-tooltip>
                 <template #default="{ row }">
-                    <el-text type="primary" class="cursor-pointer font-medium" @click="openEdit(row)">
-                        {{ row.name }}
-                    </el-text>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <el-text type="primary" class="cursor-pointer font-medium" @click="openEdit(row)">
+                            {{ row.name }}
+                        </el-text>
+                        <el-tag v-if="row.adopted" type="success" size="small" effect="plain">
+                            {{ $t('javaOps.adoptedTag') }}
+                        </el-tag>
+                        <el-tag v-if="row.preserveScripts" type="info" size="small" effect="plain">
+                            {{ $t('javaOps.preserveScriptsTag') }}
+                        </el-tag>
+                    </div>
                     <div v-if="row.displayName" class="text-xs text-gray-400">{{ row.displayName }}</div>
                 </template>
             </el-table-column>
@@ -234,20 +245,149 @@
         </ComplexTable>
 
         <!-- Delete App Confirmation Dialog -->
-        <el-dialog v-model="deleteDialogOpen" :title="$t('commons.msg.infoTitle')" width="460px">
+        <el-dialog v-model="deleteDialogOpen" :title="$t('commons.msg.infoTitle')" width="480px">
             <p class="mb-3 text-sm">
-                {{ $t('javaOps.deleteAppConfirm', [deleteTarget?.name || '']) }}
+                {{
+                    deleteTarget?.adopted || deleteTarget?.preserveScripts
+                        ? $t('javaOps.deleteAdoptedConfirm', [deleteTarget?.name || ''])
+                        : $t('javaOps.deleteAppConfirm', [deleteTarget?.name || ''])
+                }}
             </p>
-            <el-checkbox v-model="deleteRemoveWork">
-                {{ $t('javaOps.deleteRemoveWorkDir') }}
-            </el-checkbox>
-            <div v-if="deleteRemoveWork && deleteTarget?.workDir" class="mt-1.5 text-xs text-red-500">
-                {{ deleteTarget.workDir }}
+            <div class="space-y-2">
+                <el-checkbox v-if="deleteTarget?.deployMode === 'service'" v-model="deleteRemoveUnit">
+                    {{ $t('javaOps.deleteRemoveUnit') }}
+                </el-checkbox>
+                <div>
+                    <el-checkbox v-model="deleteRemoveWork">
+                        {{ $t('javaOps.deleteRemoveWorkDir') }}
+                    </el-checkbox>
+                    <div v-if="deleteRemoveWork && deleteTarget?.workDir" class="mt-1 text-xs text-red-500">
+                        {{ deleteTarget.workDir }}
+                    </div>
+                </div>
             </div>
             <template #footer>
                 <el-button @click="deleteDialogOpen = false">{{ $t('commons.button.cancel') }}</el-button>
                 <el-button type="danger" :loading="deleting" @click="confirmDelete">
                     {{ $t('commons.button.delete') }}
+                </el-button>
+            </template>
+        </el-dialog>
+
+        <!-- Scan Existing Java Apps Dialog -->
+        <el-dialog v-model="scanDialogOpen" :title="$t('javaOps.scanAndAdoptTitle')" width="960px">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs text-gray-500">{{ $t('javaOps.scanAndAdoptTip') }}</span>
+                <el-button size="small" :loading="scanning" @click="loadScannedApps">
+                    {{ $t('commons.button.refresh') }}
+                </el-button>
+            </div>
+            <el-table v-loading="scanning" :data="scannedApps" border stripe max-height="460">
+                <template #empty>
+                    <el-empty :description="$t('javaOps.noScannedApps')" />
+                </template>
+                <el-table-column :label="$t('commons.table.name')" min-width="150" show-overflow-tooltip>
+                    <template #default="{ row }">
+                        <div class="font-medium">{{ row.name }}</div>
+                        <el-tag size="small" :type="row.sourceType === 'systemd' ? 'primary' : 'warning'">
+                            {{ row.sourceType === 'systemd' ? 'systemd' : 'process' }}
+                        </el-tag>
+                    </template>
+                </el-table-column>
+                <el-table-column :label="$t('commons.table.status')" width="135">
+                    <template #default="{ row }">
+                        <el-tag :type="row.running ? 'success' : 'info'" size="small">
+                            {{ row.running ? 'Running' : 'Stopped' }}
+                        </el-tag>
+                        <div v-if="row.pid > 0" class="mt-0.5 text-xs text-gray-400">
+                            PID {{ row.pid }}<span v-if="row.memoryMB > 0"> · {{ row.memoryMB }}M</span>
+                        </div>
+                    </template>
+                </el-table-column>
+                <el-table-column :label="$t('commons.table.port')" width="110">
+                    <template #default="{ row }">
+                        <span v-if="row.ports?.length">{{ row.ports.join(', ') }}</span>
+                        <span v-else>-</span>
+                    </template>
+                </el-table-column>
+                <el-table-column :label="$t('javaOps.detectedTarget')" min-width="280" show-overflow-tooltip>
+                    <template #default="{ row }">
+                        <div class="font-mono text-xs truncate">
+                            {{ row.packagePath || row.customCmd || row.commandLine }}
+                        </div>
+                        <div v-if="row.workDir" class="text-xs text-gray-400 truncate">
+                            dir: {{ row.workDir }}
+                        </div>
+                        <div v-if="row.serviceName" class="text-xs text-gray-400 truncate">
+                            unit: {{ row.serviceName }}
+                        </div>
+                    </template>
+                </el-table-column>
+                <el-table-column :label="$t('commons.table.operate')" width="140" fixed="right">
+                    <template #default="{ row }">
+                        <el-tag v-if="row.alreadyManaged" type="success" size="small">
+                            {{ $t('javaOps.alreadyManaged') }}
+                        </el-tag>
+                        <el-button v-else type="primary" size="small" @click="openAdoptConfirm(row)">
+                            {{ $t('javaOps.adoptBtn') }}
+                        </el-button>
+                    </template>
+                </el-table-column>
+            </el-table>
+        </el-dialog>
+
+        <!-- Adopt Confirmation Form Dialog -->
+        <el-dialog v-model="adoptDialogOpen" :title="$t('javaOps.adoptConfirmTitle')" width="620px">
+            <el-form :model="adoptForm" label-width="145px" label-position="left">
+                <el-alert type="info" show-icon :closable="false" class="mb-3" :title="$t('javaOps.adoptPreserveNotice')" />
+                <el-form-item :label="$t('commons.table.name')" required>
+                    <el-input v-model="adoptForm.name" />
+                </el-form-item>
+                <el-form-item :label="$t('javaOps.displayName')">
+                    <el-input v-model="adoptForm.displayName" />
+                </el-form-item>
+                <el-form-item :label="$t('javaOps.deployMode')">
+                    <el-radio-group v-model="adoptForm.deployMode">
+                        <el-radio-button value="service">{{ $t('javaOps.modeService') }}</el-radio-button>
+                        <el-radio-button value="traditional">{{ $t('javaOps.modeTraditional') }}</el-radio-button>
+                    </el-radio-group>
+                </el-form-item>
+                <el-form-item :label="$t('javaOps.workDir')" required>
+                    <el-input v-model="adoptForm.workDir" />
+                </el-form-item>
+                <el-form-item v-if="adoptForm.appType !== 'custom'" :label="$t('javaOps.packagePath')">
+                    <el-input v-model="adoptForm.packagePath" />
+                </el-form-item>
+                <el-form-item v-else :label="$t('javaOps.customCmd')">
+                    <el-input v-model="adoptForm.customCmd" type="textarea" :rows="2" />
+                </el-form-item>
+                <el-row :gutter="16">
+                    <el-col :xs="24" :sm="12">
+                        <el-form-item :label="$t('commons.table.port')">
+                            <el-input-number v-model="adoptForm.port" :min="0" :max="65535" class="w-full" />
+                        </el-form-item>
+                    </el-col>
+                    <el-col :xs="24" :sm="12">
+                        <el-form-item :label="$t('javaOps.runUser')">
+                            <el-input v-model="adoptForm.runUser" placeholder="root" />
+                        </el-form-item>
+                    </el-col>
+                </el-row>
+                <el-form-item v-if="adoptForm.deployMode === 'service'" :label="$t('javaOps.serviceName')">
+                    <el-input v-model="adoptForm.serviceName" />
+                </el-form-item>
+                <el-form-item :label="$t('javaOps.logPath')">
+                    <el-input v-model="adoptForm.logPath" placeholder="journalctl / custom log path" />
+                </el-form-item>
+                <el-form-item :label="$t('javaOps.preserveScripts')">
+                    <el-switch v-model="adoptForm.preserveScripts" />
+                    <span class="ml-2 text-xs text-gray-400">{{ $t('javaOps.preserveScriptsTip') }}</span>
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <el-button @click="adoptDialogOpen = false">{{ $t('commons.button.cancel') }}</el-button>
+                <el-button type="primary" :loading="adopting" @click="submitAdopt">
+                    {{ $t('commons.button.confirm') }}
                 </el-button>
             </template>
         </el-dialog>
@@ -263,11 +403,13 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { JavaOps } from '@/api/interface/java-ops';
 import {
+    adoptJavaApp,
     batchOperateJavaApps,
     checkJavaAppHealth,
     deleteJavaApp,
     listJavaEnvs,
     operateJavaApp,
+    scanJavaApps,
     searchJavaApps,
     switchJavaAppMode,
 } from '@/api/modules/java-ops';
@@ -297,7 +439,41 @@ const logPreviewRef = ref();
 const deleteDialogOpen = ref(false);
 const deleteTarget = ref<JavaOps.JavaAppInfo | null>(null);
 const deleteRemoveWork = ref(false);
+const deleteRemoveUnit = ref(false);
 const deleting = ref(false);
+
+const scanDialogOpen = ref(false);
+const scanning = ref(false);
+const scannedApps = ref<JavaOps.JavaAppScanItem[]>([]);
+
+const adoptDialogOpen = ref(false);
+const adopting = ref(false);
+const adoptForm = reactive<JavaOps.JavaAppAdoptReq>({
+    name: '',
+    displayName: '',
+    deployMode: 'service',
+    appType: 'jar',
+    jdkID: 0,
+    customJavaHome: '',
+    workDir: '',
+    packagePath: '',
+    version: 'adopted',
+    customCmd: '',
+    port: 0,
+    jvmOpts: '',
+    programArgs: '',
+    envVars: [],
+    runUser: 'root',
+    autoStart: false,
+    healthCheckURL: '',
+    logPath: '',
+    serviceName: '',
+    unitPath: '',
+    pidFile: '',
+    maxBackups: 5,
+    preserveScripts: true,
+    remark: '',
+});
 
 const paginationConfig = reactive({
     currentPage: 1,
@@ -358,6 +534,74 @@ const goHostNginx = (javaAppId?: number) => {
         router.push({ path: '/websites/nginx', query: { bindJavaApp: String(javaAppId) } });
     } else {
         router.push('/websites/nginx');
+    }
+};
+
+const loadScannedApps = async () => {
+    scanning.value = true;
+    try {
+        const res = await scanJavaApps();
+        scannedApps.value = res.data || [];
+    } finally {
+        scanning.value = false;
+    }
+};
+
+const openScanDialog = () => {
+    scanDialogOpen.value = true;
+    loadScannedApps();
+};
+
+const openAdoptConfirm = (row: JavaOps.JavaAppScanItem) => {
+    const matchedEnv = row.customJavaHome
+        ? envs.value.find((e) => e.jdkPath.replace(/\/+$/, '') === row.customJavaHome.replace(/\/+$/, ''))
+        : undefined;
+    const fallbackWorkDir =
+        row.workDir ||
+        (row.packagePath ? row.packagePath.replace(/\/[^/]+$/, '') : '') ||
+        `/opt/zhiops/java/${row.name || 'app'}`;
+    Object.assign(adoptForm, {
+        name: row.name,
+        displayName: row.displayName || row.name,
+        deployMode: row.deployMode || (row.serviceName ? 'service' : 'traditional'),
+        appType: row.appType || 'jar',
+        jdkID: matchedEnv?.id || 0,
+        customJavaHome: matchedEnv ? '' : row.customJavaHome || '',
+        workDir: fallbackWorkDir,
+        packagePath: row.packagePath || '',
+        version: 'adopted',
+        customCmd: row.customCmd || '',
+        port: row.port || row.ports?.[0] || 0,
+        jvmOpts: row.jvmOpts || '',
+        programArgs: row.programArgs || '',
+        envVars: [],
+        runUser: row.runUser || 'root',
+        autoStart: Boolean(row.autoStart),
+        healthCheckURL: '',
+        logPath: row.logPath || '',
+        serviceName: row.serviceName || '',
+        unitPath: row.unitPath || '',
+        pidFile: row.pidFile || '',
+        maxBackups: 5,
+        preserveScripts: true,
+        remark: row.sourceType ? `Adopted from ${row.sourceType}` : '',
+    });
+    adoptDialogOpen.value = true;
+};
+
+const submitAdopt = async () => {
+    if (!adoptForm.name?.trim() || !adoptForm.workDir?.trim()) {
+        MsgError(i18n.global.t('commons.rule.requiredInput'));
+        return;
+    }
+    adopting.value = true;
+    try {
+        await adoptJavaApp(adoptForm);
+        MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
+        adoptDialogOpen.value = false;
+        await Promise.all([search(), loadScannedApps()]);
+    } finally {
+        adopting.value = false;
     }
 };
 
@@ -431,6 +675,7 @@ const handleSwitchMode = async (row: JavaOps.JavaAppInfo) => {
 const openDeleteDialog = (row: JavaOps.JavaAppInfo) => {
     deleteTarget.value = row;
     deleteRemoveWork.value = false;
+    deleteRemoveUnit.value = false;
     deleteDialogOpen.value = true;
 };
 
@@ -438,7 +683,7 @@ const confirmDelete = async () => {
     if (!deleteTarget.value) return;
     deleting.value = true;
     try {
-        await deleteJavaApp(deleteTarget.value.id, deleteRemoveWork.value);
+        await deleteJavaApp(deleteTarget.value.id, deleteRemoveWork.value, deleteRemoveUnit.value);
         MsgSuccess(i18n.global.t('commons.msg.deleteSuccess'));
         deleteDialogOpen.value = false;
         await search();

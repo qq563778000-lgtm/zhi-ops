@@ -52,12 +52,12 @@ export const enableHostNginxStubStatus = () => {
     return http.post<HostNginx.Overview>('/host-nginx/stub-status/enable', {});
 };
 
-export const toggleHostNginxSite = (fileName: string, enable: boolean) => {
-    return http.post('/host-nginx/sites/toggle', { fileName, enable });
+export const toggleHostNginxSite = (fileName: string, enable: boolean, filePath?: string) => {
+    return http.post('/host-nginx/sites/toggle', { fileName, filePath, enable });
 };
 
-export const deleteHostNginxSite = (fileName: string) => {
-    return http.post('/host-nginx/sites/del', { fileName });
+export const deleteHostNginxSite = (fileName: string, filePath?: string) => {
+    return http.post('/host-nginx/sites/del', { fileName, filePath });
 };
 
 export const listHostNginxSnapshots = () => {

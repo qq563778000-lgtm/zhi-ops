@@ -114,6 +114,27 @@ func (s *HostNginxService) GetOverview() (*response.HostNginxOverview, error) {
 		res.Running = true
 	}
 
+	activeDirs, availableDir := collectHostNginxSiteDirs(prof)
+	siteDirs := make([]string, 0, len(activeDirs)+1)
+	siteDirs = append(siteDirs, activeDirs...)
+	if availableDir != "" {
+		found := false
+		for _, d := range activeDirs {
+			if filepath.Clean(d) == filepath.Clean(availableDir) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			siteDirs = append(siteDirs, availableDir)
+		}
+	}
+	res.SiteDirs = siteDirs
+
+	if prof.ConfPath != "" && fileExistsNonDir(prof.ConfPath) {
+		res.InlineServerCount = countInlineNginxServers(prof.ConfPath)
+	}
+
 	if prof.BinaryPath != "" && prof.ConfPath != "" && fileExistsNonDir(prof.ConfPath) {
 		ok, out := testHostNginxConfig(prof.BinaryPath, prof.ConfPath)
 		res.ConfigTestOK = ok
@@ -121,7 +142,7 @@ func (s *HostNginxService) GetOverview() (*response.HostNginxOverview, error) {
 	}
 
 	if res.Running {
-		res.ListenPorts = detectNginxListenPorts(prof.ConfPath, prof.ConfDDir)
+		res.ListenPorts = detectNginxListenPorts(prof.ConfPath, activeDirs...)
 		if prof.StatusURL != "" {
 			if active, total, raw, err := fetchNginxStubStatus(prof.StatusURL); err == nil {
 				res.ActiveConnections = &active
@@ -386,10 +407,7 @@ func (s *HostNginxService) SavePerfConfig(req request.HostNginxPerfUpdateReq) er
 
 func (s *HostNginxService) ListSites() ([]response.HostNginxSiteItem, error) {
 	prof := resolveHostNginxProfile()
-	if prof.ConfDDir == "" {
-		return []response.HostNginxSiteItem{}, nil
-	}
-	return listHostNginxSitesInDir(prof.ConfDDir), nil
+	return listAllHostNginxSites(prof), nil
 }
 
 func hostNginxSSLPathsForRecord(prof hostNginxProfile, sslItem *model.WebsiteSSL) (string, string) {
@@ -432,6 +450,77 @@ func materializeWebsiteSSLForHostNginx(prof hostNginxProfile, sslID uint) (strin
 		return "", "", err
 	}
 	return certPath, keyPath, nil
+}
+
+func SyncWebsiteSSLToHostNginx(sslItem *model.WebsiteSSL) error {
+	if sslItem == nil || sslItem.ID == 0 {
+		return nil
+	}
+	prof := resolveHostNginxProfile()
+	return syncWebsiteSSLToHostNginxProfile(prof, sslItem)
+}
+
+func syncWebsiteSSLToHostNginxProfile(prof hostNginxProfile, sslItem *model.WebsiteSSL) error {
+	if sslItem == nil || sslItem.ID == 0 {
+		return nil
+	}
+	if strings.TrimSpace(sslItem.Pem) == "" || strings.TrimSpace(sslItem.PrivateKey) == "" {
+		return nil
+	}
+	if prof.BinaryPath == "" && prof.ConfPath == "" && prof.ConfDDir == "" {
+		return nil
+	}
+	certPath, keyPath := hostNginxSSLPathsForRecord(prof, sslItem)
+	if !fileExistsNonDir(certPath) && !fileExistsNonDir(keyPath) && !hostNginxSitesReferencePath(prof, certPath) {
+		return nil
+	}
+	oldCert, errCert := os.ReadFile(certPath)
+	oldKey, errKey := os.ReadFile(keyPath)
+	if errCert == nil && errKey == nil && string(oldCert) == sslItem.Pem && string(oldKey) == sslItem.PrivateKey {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(certPath), constant.DirPerm); err != nil {
+		return err
+	}
+	if err := os.WriteFile(certPath, []byte(sslItem.Pem), 0644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(keyPath, []byte(sslItem.PrivateKey), 0600); err != nil {
+		if errCert == nil {
+			_ = os.WriteFile(certPath, oldCert, 0644)
+		}
+		return err
+	}
+	if prof.BinaryPath != "" && prof.ConfPath != "" && fileExistsNonDir(prof.ConfPath) {
+		if ok, out := testHostNginxConfig(prof.BinaryPath, prof.ConfPath); !ok {
+			if errCert == nil {
+				_ = os.WriteFile(certPath, oldCert, 0644)
+			}
+			if errKey == nil {
+				_ = os.WriteFile(keyPath, oldKey, 0600)
+			}
+			return fmt.Errorf("nginx -t failed after SSL sync (reverted): %s", out)
+		}
+		running := false
+		if prof.ServiceName != "" {
+			if active, _ := controller.CheckActive(prof.ServiceName); active {
+				running = true
+			}
+		}
+		if !running && readNginxMasterPID(prof.PidPath) > 0 {
+			running = true
+		}
+		if running {
+			if exist, _ := controller.CheckExist(prof.ServiceName); exist {
+				return controller.Handle("reload", prof.ServiceName)
+			}
+			out, err := exec.Command(prof.BinaryPath, "-c", prof.ConfPath, "-s", "reload").CombinedOutput()
+			if err != nil {
+				return fmt.Errorf("nginx reload failed after SSL sync: %v (%s)", err, strings.TrimSpace(string(out)))
+			}
+		}
+	}
+	return nil
 }
 
 func (s *HostNginxService) PreviewSite(req request.HostNginxSiteSaveReq) (string, error) {
@@ -494,33 +583,29 @@ server {
 
 func (s *HostNginxService) SaveSite(req request.HostNginxSiteSaveReq) error {
 	prof := resolveHostNginxProfile()
-	if prof.ConfDDir == "" {
-		return fmt.Errorf("nginx conf.d directory is not configured")
-	}
-	if err := os.MkdirAll(prof.ConfDDir, constant.DirPerm); err != nil {
-		return err
-	}
+	allowedDirs, activeDirs, availableDir := collectHostNginxAllAllowedSiteDirs(prof)
 
-	if prof.ConfPath != "" {
-		_ = ensureNginxConfDInclude(prof.ConfPath, prof.ConfDDir)
-	}
-
-	fileName := strings.TrimSpace(req.FileName)
-	if fileName == "" {
-		base := strings.TrimSpace(req.ServerName)
-		if base == "" {
-			base = fmt.Sprintf("site-%d", time.Now().Unix())
+	cleanFilePath := strings.TrimSpace(req.FilePath)
+	if cleanFilePath != "" {
+		cleanFilePath = filepath.Clean(cleanFilePath)
+		if !isWithinAnyStrict(allowedDirs, cleanFilePath) || dirExists(cleanFilePath) {
+			return fmt.Errorf("site config file path %q is outside managed nginx site directories", req.FilePath)
 		}
-		base = strings.Fields(base)[0]
-		fileName = sanitizeSiteFileBase(base) + ".conf"
-	}
-	fileName = strings.TrimSuffix(filepath.Base(fileName), ".disabled")
-	if !strings.HasSuffix(fileName, ".conf") {
-		fileName += ".conf"
-	}
-	stem := strings.TrimSuffix(fileName, ".conf")
-	if !nginxSiteFileNameRe.MatchString(stem) {
-		return fmt.Errorf("invalid site config file name %q", fileName)
+		baseName := filepath.Base(cleanFilePath)
+		stem := strings.TrimSuffix(strings.TrimSuffix(baseName, ".disabled"), ".conf")
+		if !nginxSiteFileNameRe.MatchString(stem) {
+			return fmt.Errorf("invalid site config file name %q", baseName)
+		}
+	} else {
+		if prof.ConfDDir == "" {
+			return fmt.Errorf("nginx conf.d directory is not configured")
+		}
+		if err := os.MkdirAll(prof.ConfDDir, constant.DirPerm); err != nil {
+			return err
+		}
+		if prof.ConfPath != "" {
+			_ = ensureNginxConfDInclude(prof.ConfPath, prof.ConfDDir)
+		}
 	}
 
 	content := req.RawContent
@@ -553,11 +638,32 @@ func (s *HostNginxService) SaveSite(req request.HostNginxSiteSaveReq) error {
 		}
 	}
 
+	if cleanFilePath != "" {
+		return s.saveExistingHostNginxSiteFile(prof, cleanFilePath, content, req.Enable, req.Reload, activeDirs, availableDir)
+	}
+
+	fileName := strings.TrimSpace(req.FileName)
+	if fileName == "" {
+		base := strings.TrimSpace(req.ServerName)
+		if base == "" {
+			base = fmt.Sprintf("site-%d", time.Now().Unix())
+		}
+		base = strings.Fields(base)[0]
+		fileName = sanitizeSiteFileBase(base) + ".conf"
+	}
+	fileName = strings.TrimSuffix(filepath.Base(fileName), ".disabled")
+	if !strings.HasSuffix(fileName, ".conf") {
+		fileName += ".conf"
+	}
+	stem := strings.TrimSuffix(fileName, ".conf")
+	if !nginxSiteFileNameRe.MatchString(stem) {
+		return fmt.Errorf("invalid site config file name %q", fileName)
+	}
+
 	enabledPath := filepath.Join(prof.ConfDDir, fileName)
 	disabledPath := enabledPath + ".disabled"
 
 	if !req.Enable {
-		// Write as disabled directly
 		if err := os.WriteFile(disabledPath, []byte(content), 0644); err != nil {
 			return err
 		}
@@ -565,7 +671,6 @@ func (s *HostNginxService) SaveSite(req request.HostNginxSiteSaveReq) error {
 		return nil
 	}
 
-	// If previously disabled, capture state for rollback
 	wasDisabled := fileExistsNonDir(disabledPath) && !fileExistsNonDir(enabledPath)
 	oldEnabledBytes, _ := os.ReadFile(enabledPath)
 	hadEnabled := fileExistsNonDir(enabledPath)
@@ -596,16 +701,179 @@ func (s *HostNginxService) SaveSite(req request.HostNginxSiteSaveReq) error {
 	return nil
 }
 
-func (s *HostNginxService) ToggleSite(req request.HostNginxSiteToggleReq) error {
-	prof := resolveHostNginxProfile()
-	if prof.ConfDDir == "" {
-		return fmt.Errorf("nginx conf.d directory is not configured")
+func (s *HostNginxService) saveExistingHostNginxSiteFile(prof hostNginxProfile, targetPath, content string, enable, reload bool, activeDirs []string, availableDir string) error {
+	parentDir := filepath.Dir(targetPath)
+	if err := os.MkdirAll(parentDir, constant.DirPerm); err != nil {
+		return err
 	}
-	base := strings.TrimSuffix(filepath.Base(strings.TrimSpace(req.FileName)), ".disabled")
-	enabledPath := filepath.Join(prof.ConfDDir, base)
+	sitesEnabledDir := findHostNginxDirByName(activeDirs, "sites-enabled")
+	inSitesAvailable := (availableDir != "" && isWithinDir(availableDir, targetPath)) || filepath.Base(parentDir) == "sites-available"
+
+	linfo, lerr := os.Lstat(targetPath)
+	isSymlink := lerr == nil && linfo.Mode()&os.ModeSymlink != 0
+
+	if inSitesAvailable {
+		oldBytes, _ := os.ReadFile(targetPath)
+		hadOld := fileExistsNonDir(targetPath)
+		if err := os.WriteFile(targetPath, []byte(content), 0644); err != nil {
+			return err
+		}
+		baseName := strings.TrimSuffix(filepath.Base(targetPath), ".disabled")
+		if sitesEnabledDir != "" {
+			linkPath := filepath.Join(sitesEnabledDir, baseName)
+			if enable {
+				_, linkErr := os.Lstat(linkPath)
+				createdLink := false
+				if linkErr != nil {
+					if err := os.Symlink(targetPath, linkPath); err != nil {
+						if hadOld {
+							_ = os.WriteFile(targetPath, oldBytes, 0644)
+						}
+						return err
+					}
+					createdLink = true
+				}
+				if prof.BinaryPath != "" && prof.ConfPath != "" {
+					if ok, out := testHostNginxConfig(prof.BinaryPath, prof.ConfPath); !ok {
+						if createdLink {
+							_ = os.Remove(linkPath)
+						}
+						if hadOld {
+							_ = os.WriteFile(targetPath, oldBytes, 0644)
+						}
+						return fmt.Errorf("nginx -t failed (reverted): %s", out)
+					}
+					if reload {
+						_, _ = s.Operate(request.HostNginxOperateReq{Operate: "reload"})
+					}
+				}
+			} else {
+				if lstat, err := os.Lstat(linkPath); err == nil && lstat.Mode()&os.ModeSymlink != 0 {
+					_ = os.Remove(linkPath)
+					if reload && prof.BinaryPath != "" && prof.ConfPath != "" {
+						_, _ = s.Operate(request.HostNginxOperateReq{Operate: "reload"})
+					}
+				}
+			}
+		}
+		return nil
+	}
+
+	if isSymlink {
+		oldBytes, _ := os.ReadFile(targetPath)
+		linkTarget, _ := os.Readlink(targetPath)
+		if err := os.WriteFile(targetPath, []byte(content), 0644); err != nil {
+			return err
+		}
+		if !enable {
+			_ = os.Remove(targetPath)
+			if prof.BinaryPath != "" && prof.ConfPath != "" {
+				if ok, out := testHostNginxConfig(prof.BinaryPath, prof.ConfPath); !ok {
+					if linkTarget != "" {
+						_ = os.Symlink(linkTarget, targetPath)
+					}
+					_ = os.WriteFile(targetPath, oldBytes, 0644)
+					return fmt.Errorf("nginx -t failed (reverted): %s", out)
+				}
+				if reload {
+					_, _ = s.Operate(request.HostNginxOperateReq{Operate: "reload"})
+				}
+			}
+			return nil
+		}
+		if prof.BinaryPath != "" && prof.ConfPath != "" {
+			if ok, out := testHostNginxConfig(prof.BinaryPath, prof.ConfPath); !ok {
+				_ = os.WriteFile(targetPath, oldBytes, 0644)
+				return fmt.Errorf("nginx -t failed (reverted): %s", out)
+			}
+			if reload {
+				_, _ = s.Operate(request.HostNginxOperateReq{Operate: "reload"})
+			}
+		}
+		return nil
+	}
+
+	// Regular file in conf.d / sites-enabled / vhost (preserve original filename / extensionless name)
+	enabledPath := strings.TrimSuffix(targetPath, ".disabled")
 	disabledPath := enabledPath + ".disabled"
 
+	if !enable {
+		if err := os.WriteFile(disabledPath, []byte(content), 0644); err != nil {
+			return err
+		}
+		_ = os.Remove(enabledPath)
+		if reload && prof.BinaryPath != "" && prof.ConfPath != "" {
+			_, _ = s.Operate(request.HostNginxOperateReq{Operate: "reload"})
+		}
+		return nil
+	}
+
+	wasDisabled := fileExistsNonDir(disabledPath) && !fileExistsNonDir(enabledPath)
+	oldEnabledBytes, _ := os.ReadFile(enabledPath)
+	hadEnabled := fileExistsNonDir(enabledPath)
+
+	if err := os.WriteFile(enabledPath, []byte(content), 0644); err != nil {
+		return err
+	}
+	if wasDisabled {
+		_ = os.Remove(disabledPath)
+	}
+	if prof.BinaryPath != "" && prof.ConfPath != "" {
+		if ok, out := testHostNginxConfig(prof.BinaryPath, prof.ConfPath); !ok {
+			if hadEnabled {
+				_ = os.WriteFile(enabledPath, oldEnabledBytes, 0644)
+			} else {
+				_ = os.Remove(enabledPath)
+			}
+			if wasDisabled {
+				_ = os.WriteFile(disabledPath, []byte(content), 0644)
+			}
+			return fmt.Errorf("nginx -t failed (reverted): %s", out)
+		}
+		if reload {
+			_, _ = s.Operate(request.HostNginxOperateReq{Operate: "reload"})
+		}
+	}
+	return nil
+}
+
+func (s *HostNginxService) ToggleSite(req request.HostNginxSiteToggleReq) error {
+	prof := resolveHostNginxProfile()
+	targetPath, activeDirs, availableDir, err := resolveExistingHostNginxSiteTarget(prof, req.FileName, req.FilePath)
+	if err != nil {
+		return err
+	}
+	sitesEnabledDir := findHostNginxDirByName(activeDirs, "sites-enabled")
+	inSitesAvailable := (availableDir != "" && isWithinDir(availableDir, targetPath)) || filepath.Base(filepath.Dir(targetPath)) == "sites-available"
+
+	linfo, lerr := os.Lstat(targetPath)
+	isSymlink := lerr == nil && linfo.Mode()&os.ModeSymlink != 0
+
 	if req.Enable {
+		if inSitesAvailable && sitesEnabledDir != "" {
+			if lerr != nil {
+				return fmt.Errorf("site config %q not found", req.FileName)
+			}
+			baseName := strings.TrimSuffix(filepath.Base(targetPath), ".disabled")
+			linkPath := filepath.Join(sitesEnabledDir, baseName)
+			if _, err := os.Lstat(linkPath); err == nil {
+				return nil
+			}
+			if err := os.Symlink(targetPath, linkPath); err != nil {
+				return err
+			}
+			if prof.BinaryPath != "" && prof.ConfPath != "" {
+				if ok, out := testHostNginxConfig(prof.BinaryPath, prof.ConfPath); !ok {
+					_ = os.Remove(linkPath)
+					return fmt.Errorf("nginx -t failed (reverted): %s", out)
+				}
+				_, _ = s.Operate(request.HostNginxOperateReq{Operate: "reload"})
+			}
+			return nil
+		}
+
+		enabledPath := strings.TrimSuffix(targetPath, ".disabled")
+		disabledPath := enabledPath + ".disabled"
 		if fileExistsNonDir(enabledPath) {
 			return nil
 		}
@@ -625,6 +893,32 @@ func (s *HostNginxService) ToggleSite(req request.HostNginxSiteToggleReq) error 
 		return nil
 	}
 
+	// Disable
+	if inSitesAvailable {
+		return nil
+	}
+	if isSymlink {
+		resolved, resErr := filepath.EvalSymlinks(targetPath)
+		if resErr == nil && fileExistsNonDir(resolved) && (availableDir == "" || isWithinDir(availableDir, resolved) || filepath.Dir(resolved) != filepath.Dir(targetPath)) {
+			linkTarget, _ := os.Readlink(targetPath)
+			if err := os.Remove(targetPath); err != nil {
+				return err
+			}
+			if prof.BinaryPath != "" && prof.ConfPath != "" {
+				if ok, out := testHostNginxConfig(prof.BinaryPath, prof.ConfPath); !ok {
+					if linkTarget != "" {
+						_ = os.Symlink(linkTarget, targetPath)
+					}
+					return fmt.Errorf("nginx -t failed (reverted): %s", out)
+				}
+				_, _ = s.Operate(request.HostNginxOperateReq{Operate: "reload"})
+			}
+			return nil
+		}
+	}
+
+	enabledPath := strings.TrimSuffix(targetPath, ".disabled")
+	disabledPath := enabledPath + ".disabled"
 	if fileExistsNonDir(disabledPath) {
 		return nil
 	}
@@ -646,26 +940,41 @@ func (s *HostNginxService) ToggleSite(req request.HostNginxSiteToggleReq) error 
 
 func (s *HostNginxService) DeleteSite(req request.HostNginxSiteDeleteReq) error {
 	prof := resolveHostNginxProfile()
-	if prof.ConfDDir == "" {
-		return fmt.Errorf("nginx conf.d directory is not configured")
-	}
-	_, _ = createHostNginxSnapshot(prof, "Auto backup before deleting site "+req.FileName)
-
-	cleanName := filepath.Base(strings.TrimSpace(req.FileName))
-	target := filepath.Join(prof.ConfDDir, cleanName)
-	if !isWithinDir(prof.ConfDDir, target) {
-		return fmt.Errorf("invalid site file name")
-	}
-	oldContent, err := os.ReadFile(target)
+	target, _, availableDir, err := resolveExistingHostNginxSiteTarget(prof, req.FileName, req.FilePath)
 	if err != nil {
 		return err
 	}
+	_, _ = createHostNginxSnapshot(prof, "Auto backup before deleting site "+filepath.Base(target))
+
+	linfo, lerr := os.Lstat(target)
+	if lerr != nil {
+		return lerr
+	}
+	isSymlink := linfo.Mode()&os.ModeSymlink != 0
+	var linkTarget string
+	var oldContent []byte
+	if isSymlink {
+		linkTarget, _ = os.Readlink(target)
+	} else {
+		oldContent, err = os.ReadFile(target)
+		if err != nil {
+			return err
+		}
+	}
+
 	if err := os.Remove(target); err != nil {
 		return err
 	}
-	if !strings.HasSuffix(cleanName, ".disabled") && prof.BinaryPath != "" && prof.ConfPath != "" {
+
+	inSitesAvailable := (availableDir != "" && isWithinDir(availableDir, target)) || filepath.Base(filepath.Dir(target)) == "sites-available"
+	isDisabledFile := strings.HasSuffix(filepath.Base(target), ".disabled")
+	if !inSitesAvailable && !isDisabledFile && prof.BinaryPath != "" && prof.ConfPath != "" {
 		if ok, out := testHostNginxConfig(prof.BinaryPath, prof.ConfPath); !ok {
-			_ = os.WriteFile(target, oldContent, 0644)
+			if isSymlink && linkTarget != "" {
+				_ = os.Symlink(linkTarget, target)
+			} else if !isSymlink {
+				_ = os.WriteFile(target, oldContent, 0644)
+			}
 			return fmt.Errorf("nginx -t failed after delete (restored): %s", out)
 		}
 		_, _ = s.Operate(request.HostNginxOperateReq{Operate: "reload"})
@@ -1218,6 +1527,378 @@ func renderHostNginxSiteConfig(req request.HostNginxSiteSaveReq) (string, error)
 	return b.String(), nil
 }
 
+func isIgnoredNginxIncludeTarget(rawPattern string) bool {
+	low := strings.ToLower(strings.TrimSpace(rawPattern))
+	if low == "" {
+		return true
+	}
+	for _, skip := range []string{
+		"mime.types",
+		"fastcgi_params",
+		"fastcgi.conf",
+		"uwsgi_params",
+		"scgi_params",
+		"proxy_params",
+		"koi-utf",
+		"koi-win",
+		"win-utf",
+		"snippets/",
+		"modules-enabled/",
+		"modules-available/",
+		"conf-enabled/",
+		"conf-available/",
+		"naxsi",
+	} {
+		if strings.Contains(low, skip) {
+			return true
+		}
+	}
+	return false
+}
+
+func isHostNginxNonSiteFileName(name string) bool {
+	if name == "" || strings.HasPrefix(name, ".") {
+		return true
+	}
+	low := strings.ToLower(name)
+	for _, exact := range []string{
+		"mime.types", "fastcgi_params", "fastcgi.conf", "uwsgi_params",
+		"scgi_params", "proxy_params", "koi-utf", "koi-win", "win-utf",
+		"nginx.conf", "nginx.conf.default",
+	} {
+		if low == exact {
+			return true
+		}
+	}
+	for _, suf := range []string{
+		".bak", ".orig", ".swp", ".swo", "~", ".rpmnew", ".rpmsave",
+		".dpkg-dist", ".dpkg-old", ".dpkg-new", ".tmp", ".backup",
+		".md", ".txt", ".log", ".pid", ".pem", ".key", ".crt", ".default",
+	} {
+		if strings.HasSuffix(low, suf) {
+			return true
+		}
+	}
+	return false
+}
+
+func classifyHostNginxSiteFile(dirPath, name string, allowExtensionless bool) (isSite bool, enabled bool) {
+	if isHostNginxNonSiteFileName(name) {
+		return false, false
+	}
+	if strings.HasSuffix(name, ".conf.disabled") {
+		return true, false
+	}
+	if strings.HasSuffix(name, ".conf") {
+		return true, true
+	}
+	if strings.HasSuffix(name, ".disabled") {
+		return allowExtensionless, false
+	}
+	if allowExtensionless {
+		return true, true
+	}
+	_ = dirPath
+	return false, false
+}
+
+func collectHostNginxSiteDirs(prof hostNginxProfile) (activeDirs []string, availableDir string) {
+	seenActive := make(map[string]struct{})
+	addActive := func(dir string) {
+		clean := filepath.Clean(strings.TrimSpace(dir))
+		if clean == "" || clean == "." || !dirExists(clean) {
+			return
+		}
+		if filepath.Base(clean) == "sites-available" {
+			if availableDir == "" {
+				availableDir = clean
+			}
+			return
+		}
+		if _, ok := seenActive[clean]; ok {
+			return
+		}
+		seenActive[clean] = struct{}{}
+		activeDirs = append(activeDirs, clean)
+	}
+
+	if prof.ConfDDir != "" {
+		addActive(prof.ConfDDir)
+	}
+
+	var confBase string
+	if prof.ConfPath != "" {
+		confBase = filepath.Dir(prof.ConfPath)
+		if raw, err := os.ReadFile(prof.ConfPath); err == nil {
+			if cfg, parseErr := parseUserNginxConfig(string(raw)); parseErr == nil {
+				for _, inc := range cfg.FindDirectives("include") {
+					for _, param := range inc.GetParameters() {
+						if isIgnoredNginxIncludeTarget(param) {
+							continue
+						}
+						target := param
+						if !filepath.IsAbs(target) {
+							target = filepath.Join(confBase, target)
+						}
+						var dir string
+						if strings.ContainsAny(target, "*?[") {
+							dir = filepath.Dir(target)
+						} else if dirExists(target) {
+							dir = target
+						} else {
+							dir = filepath.Dir(target)
+						}
+						addActive(dir)
+					}
+				}
+			}
+		}
+	} else if prof.ConfDDir != "" {
+		confBase = filepath.Dir(prof.ConfDDir)
+	}
+
+	if confBase != "" {
+		for _, sub := range []string{"conf.d", "sites-enabled", "vhost", "vhosts"} {
+			addActive(filepath.Join(confBase, sub))
+		}
+		availCandidate := filepath.Join(confBase, "sites-available")
+		if availableDir == "" && dirExists(availCandidate) {
+			availableDir = availCandidate
+		}
+	}
+	return activeDirs, availableDir
+}
+
+func collectHostNginxAllAllowedSiteDirs(prof hostNginxProfile) (allDirs []string, activeDirs []string, availableDir string) {
+	activeDirs, availableDir = collectHostNginxSiteDirs(prof)
+	seen := make(map[string]struct{})
+	addDir := func(d string) {
+		clean := filepath.Clean(strings.TrimSpace(d))
+		if clean == "" || clean == "." {
+			return
+		}
+		if _, ok := seen[clean]; ok {
+			return
+		}
+		seen[clean] = struct{}{}
+		allDirs = append(allDirs, clean)
+	}
+	for _, d := range activeDirs {
+		addDir(d)
+	}
+	if availableDir != "" {
+		addDir(availableDir)
+	}
+	if prof.ConfDDir != "" {
+		addDir(prof.ConfDDir)
+	}
+	return allDirs, activeDirs, availableDir
+}
+
+func findHostNginxDirByName(dirs []string, baseName string) string {
+	for _, d := range dirs {
+		if filepath.Base(filepath.Clean(d)) == baseName && dirExists(d) {
+			return d
+		}
+	}
+	return ""
+}
+
+func isWithinAnyStrict(dirs []string, target string) bool {
+	cleanTarget := filepath.Clean(target)
+	for _, d := range dirs {
+		cleanBase := filepath.Clean(d)
+		if cleanTarget == cleanBase {
+			continue
+		}
+		if isWithinDir(cleanBase, cleanTarget) {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveExistingHostNginxSiteTarget(prof hostNginxProfile, fileName, filePath string) (string, []string, string, error) {
+	allowedDirs, activeDirs, availableDir := collectHostNginxAllAllowedSiteDirs(prof)
+	if len(allowedDirs) == 0 {
+		return "", nil, "", fmt.Errorf("nginx site directory is not configured")
+	}
+
+	cleanFilePath := strings.TrimSpace(filePath)
+	if cleanFilePath != "" {
+		cleanFilePath = filepath.Clean(cleanFilePath)
+		if !isWithinAnyStrict(allowedDirs, cleanFilePath) || dirExists(cleanFilePath) {
+			return "", nil, "", fmt.Errorf("invalid site file path")
+		}
+		return cleanFilePath, activeDirs, availableDir, nil
+	}
+
+	cleanName := filepath.Base(strings.TrimSpace(fileName))
+	if cleanName == "" || cleanName == "." || cleanName == ".." {
+		return "", nil, "", fmt.Errorf("invalid site file name")
+	}
+	noDisabled := strings.TrimSuffix(cleanName, ".disabled")
+	candidates := []string{cleanName, noDisabled, noDisabled + ".disabled"}
+
+	searchDirs := make([]string, 0, len(allowedDirs))
+	if prof.ConfDDir != "" {
+		searchDirs = append(searchDirs, prof.ConfDDir)
+	}
+	for _, d := range allowedDirs {
+		if filepath.Clean(d) != filepath.Clean(prof.ConfDDir) {
+			searchDirs = append(searchDirs, d)
+		}
+	}
+
+	for _, dir := range searchDirs {
+		for _, cand := range candidates {
+			p := filepath.Join(dir, cand)
+			if _, err := os.Lstat(p); err == nil {
+				return p, activeDirs, availableDir, nil
+			}
+		}
+	}
+
+	fallbackDir := prof.ConfDDir
+	if fallbackDir == "" {
+		fallbackDir = allowedDirs[0]
+	}
+	return filepath.Join(fallbackDir, cleanName), activeDirs, availableDir, nil
+}
+
+func countInlineNginxServers(confPath string) int {
+	if confPath == "" {
+		return 0
+	}
+	raw, err := os.ReadFile(confPath)
+	if err != nil {
+		return 0
+	}
+	cfg, err := parseUserNginxConfig(string(raw))
+	if err != nil {
+		return 0
+	}
+	return len(cfg.FindServers())
+}
+
+func hostNginxSitesReferencePath(prof hostNginxProfile, targetPath string) bool {
+	if targetPath == "" {
+		return false
+	}
+	cleanTarget := filepath.ToSlash(filepath.Clean(targetPath))
+	if prof.ConfPath != "" {
+		if raw, err := os.ReadFile(prof.ConfPath); err == nil && strings.Contains(filepath.ToSlash(string(raw)), cleanTarget) {
+			return true
+		}
+	}
+	activeDirs, _ := collectHostNginxSiteDirs(prof)
+	for _, dir := range activeDirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		allowExtless := filepath.Base(dir) != "conf.d"
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			isSite, enabled := classifyHostNginxSiteFile(dir, e.Name(), allowExtless)
+			if !isSite || !enabled {
+				continue
+			}
+			if raw, err := os.ReadFile(filepath.Join(dir, e.Name())); err == nil {
+				if strings.Contains(filepath.ToSlash(string(raw)), cleanTarget) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func parseHostNginxSiteItem(dirPath string, entry os.DirEntry, allowExtensionless bool, forceDisabled bool) (response.HostNginxSiteItem, string, bool) {
+	name := entry.Name()
+	isSite, enabled := classifyHostNginxSiteFile(dirPath, name, allowExtensionless)
+	if !isSite {
+		return response.HostNginxSiteItem{}, "", false
+	}
+	if forceDisabled {
+		enabled = false
+	}
+
+	fullPath := filepath.Join(dirPath, name)
+	linfo, lerr := os.Lstat(fullPath)
+	isSymlink := lerr == nil && linfo.Mode()&os.ModeSymlink != 0
+	var linkTarget string
+	var resolvedTarget string
+	if isSymlink {
+		if lt, err := os.Readlink(fullPath); err == nil {
+			linkTarget = lt
+			if filepath.IsAbs(lt) {
+				resolvedTarget = filepath.Clean(lt)
+			} else {
+				resolvedTarget = filepath.Clean(filepath.Join(dirPath, lt))
+			}
+		}
+		if evalPath, err := filepath.EvalSymlinks(fullPath); err == nil {
+			resolvedTarget = filepath.Clean(evalPath)
+		}
+	}
+
+	raw, err := os.ReadFile(fullPath)
+	if err != nil {
+		return response.HostNginxSiteItem{}, resolvedTarget, false
+	}
+	info, statErr := os.Stat(fullPath)
+	if statErr != nil && lerr == nil {
+		info = linfo
+	}
+	updatedAt := ""
+	if info != nil {
+		updatedAt = info.ModTime().Format(constant.DateTimeLayout)
+	}
+
+	site := response.HostNginxSiteItem{
+		FileName:   name,
+		FilePath:   fullPath,
+		SourceDir:  filepath.Base(dirPath),
+		IsSymlink:  isSymlink,
+		LinkTarget: linkTarget,
+		Enabled:    enabled,
+		Content:    string(raw),
+		UpdatedAt:  updatedAt,
+	}
+	if cfg, parseErr := parseUserNginxConfig(string(raw)); parseErr == nil {
+		for _, srv := range cfg.FindServers() {
+			for _, dir := range srv.GetDirectives() {
+				params := dir.GetParameters()
+				switch dir.GetName() {
+				case "server_name":
+					site.ServerNames = append(site.ServerNames, params...)
+				case "listen":
+					listenStr := strings.Join(params, " ")
+					site.Listen = append(site.Listen, listenStr)
+					if strings.Contains(listenStr, "ssl") {
+						site.SSLEnabled = true
+					}
+				case "root":
+					if len(params) > 0 && site.Root == "" {
+						site.Root = params[0]
+					}
+				case "ssl_certificate":
+					site.SSLEnabled = true
+				}
+			}
+			for _, dir := range srv.FindDirectives("proxy_pass") {
+				if len(dir.GetParameters()) > 0 {
+					site.ProxyPass = append(site.ProxyPass, dir.GetParameters()[0])
+				}
+			}
+		}
+	}
+	return site, resolvedTarget, true
+}
+
 func listHostNginxSitesInDir(confDDir string) []response.HostNginxSiteItem {
 	entries, err := os.ReadDir(confDDir)
 	if err != nil {
@@ -1228,61 +1909,85 @@ func listHostNginxSitesInDir(confDDir string) []response.HostNginxSiteItem {
 		if entry.IsDir() {
 			continue
 		}
-		name := entry.Name()
-		enabled := strings.HasSuffix(name, ".conf")
-		disabled := strings.HasSuffix(name, ".conf.disabled")
-		if !enabled && !disabled {
-			continue
+		site, _, ok := parseHostNginxSiteItem(confDDir, entry, false, false)
+		if ok {
+			items = append(items, site)
 		}
-		fullPath := filepath.Join(confDDir, name)
-		raw, err := os.ReadFile(fullPath)
-		if err != nil {
-			continue
-		}
-		info, _ := entry.Info()
-		updatedAt := ""
-		if info != nil {
-			updatedAt = info.ModTime().Format(constant.DateTimeLayout)
-		}
-		site := response.HostNginxSiteItem{
-			FileName:  name,
-			FilePath:  fullPath,
-			Enabled:   enabled,
-			Content:   string(raw),
-			UpdatedAt: updatedAt,
-		}
-		if cfg, parseErr := parseUserNginxConfig(string(raw)); parseErr == nil {
-			for _, srv := range cfg.FindServers() {
-				for _, dir := range srv.GetDirectives() {
-					params := dir.GetParameters()
-					switch dir.GetName() {
-					case "server_name":
-						site.ServerNames = append(site.ServerNames, params...)
-					case "listen":
-						listenStr := strings.Join(params, " ")
-						site.Listen = append(site.Listen, listenStr)
-						if strings.Contains(listenStr, "ssl") {
-							site.SSLEnabled = true
-						}
-					case "root":
-						if len(params) > 0 && site.Root == "" {
-							site.Root = params[0]
-						}
-					case "ssl_certificate":
-						site.SSLEnabled = true
-					}
-				}
-				for _, dir := range srv.FindDirectives("proxy_pass") {
-					if len(dir.GetParameters()) > 0 {
-						site.ProxyPass = append(site.ProxyPass, dir.GetParameters()[0])
-					}
-				}
-			}
-		}
-		items = append(items, site)
 	}
 	sort.Slice(items, func(i, j int) bool {
 		return items[i].FileName < items[j].FileName
+	})
+	return items
+}
+
+func listAllHostNginxSites(prof hostNginxProfile) []response.HostNginxSiteItem {
+	activeDirs, availableDir := collectHostNginxSiteDirs(prof)
+	if len(activeDirs) == 0 && availableDir == "" {
+		return []response.HostNginxSiteItem{}
+	}
+	var items []response.HostNginxSiteItem
+	linkedTargets := make(map[string]struct{})
+	seenFiles := make(map[string]struct{})
+
+	for _, dir := range activeDirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		allowExtless := filepath.Base(dir) != "conf.d"
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			site, resolvedTarget, ok := parseHostNginxSiteItem(dir, entry, allowExtless, false)
+			if !ok {
+				continue
+			}
+			cleanFile := filepath.Clean(site.FilePath)
+			if _, dup := seenFiles[cleanFile]; dup {
+				continue
+			}
+			seenFiles[cleanFile] = struct{}{}
+			if resolvedTarget != "" {
+				linkedTargets[resolvedTarget] = struct{}{}
+			}
+			items = append(items, site)
+		}
+	}
+
+	if availableDir != "" {
+		if entries, err := os.ReadDir(availableDir); err == nil {
+			for _, entry := range entries {
+				if entry.IsDir() {
+					continue
+				}
+				fullPath := filepath.Clean(filepath.Join(availableDir, entry.Name()))
+				if _, linked := linkedTargets[fullPath]; linked {
+					continue
+				}
+				if evalPath, evalErr := filepath.EvalSymlinks(fullPath); evalErr == nil {
+					if _, linked := linkedTargets[filepath.Clean(evalPath)]; linked {
+						continue
+					}
+				}
+				site, _, ok := parseHostNginxSiteItem(availableDir, entry, true, true)
+				if !ok {
+					continue
+				}
+				if _, dup := seenFiles[fullPath]; dup {
+					continue
+				}
+				seenFiles[fullPath] = struct{}{}
+				items = append(items, site)
+			}
+		}
+	}
+
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].FileName != items[j].FileName {
+			return items[i].FileName < items[j].FileName
+		}
+		return items[i].FilePath < items[j].FilePath
 	})
 	return items
 }
@@ -1500,7 +2205,7 @@ func readNginxMasterPID(pidPath string) int {
 	return pid
 }
 
-func detectNginxListenPorts(confPath, confDDir string) []string {
+func detectNginxListenPorts(confPath string, siteDirs ...string) []string {
 	portSet := make(map[string]struct{})
 	addFromContent := func(content string) {
 		cfg, err := parseUserNginxConfig(content)
@@ -1520,14 +2225,25 @@ func detectNginxListenPorts(confPath, confDDir string) []string {
 			addFromContent(string(raw))
 		}
 	}
-	if confDDir != "" {
-		if entries, err := os.ReadDir(confDDir); err == nil {
-			for _, e := range entries {
-				if !e.IsDir() && strings.HasSuffix(e.Name(), ".conf") {
-					if raw, err := os.ReadFile(filepath.Join(confDDir, e.Name())); err == nil {
-						addFromContent(string(raw))
-					}
-				}
+	for _, dir := range siteDirs {
+		if dir == "" {
+			continue
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		allowExtless := filepath.Base(dir) != "conf.d"
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			isSite, enabled := classifyHostNginxSiteFile(dir, e.Name(), allowExtless)
+			if !isSite || !enabled {
+				continue
+			}
+			if raw, err := os.ReadFile(filepath.Join(dir, e.Name())); err == nil {
+				addFromContent(string(raw))
 			}
 		}
 	}

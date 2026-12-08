@@ -203,6 +203,16 @@
                 <el-input v-model="form.serviceName" :placeholder="`zhiops-java-${form.name || 'app'}.service`" />
             </el-form-item>
 
+            <template v-if="isEdit && (isAdopted || form.preserveScripts || form.pidFile)">
+                <el-form-item :label="$t('javaOps.pidFile')">
+                    <el-input v-model="form.pidFile" placeholder="/var/run/app.pid" />
+                </el-form-item>
+                <el-form-item :label="$t('javaOps.preserveScripts')">
+                    <el-switch v-model="form.preserveScripts" />
+                    <span class="ml-2 text-xs text-gray-400">{{ $t('javaOps.preserveScriptsTip') }}</span>
+                </el-form-item>
+            </template>
+
             <el-row :gutter="16">
                 <el-col :xs="24" :sm="12">
                     <el-form-item v-if="form.deployMode === 'service'" :label="$t('javaOps.autoStart')">
@@ -246,6 +256,7 @@ const emit = defineEmits(['close']);
 const formRef = ref<FormInstance>();
 const open = ref(false);
 const isEdit = ref(false);
+const isAdopted = ref(false);
 const editID = ref(0);
 const submitting = ref(false);
 const uploadingPkg = ref(false);
@@ -279,6 +290,8 @@ const form = reactive({
     logPath: '',
     serviceName: '',
     maxBackups: 5,
+    preserveScripts: false,
+    pidFile: '',
     remark: '',
 });
 
@@ -340,6 +353,7 @@ const acceptParams = async (row?: JavaOps.JavaAppInfo) => {
 
     if (row) {
         isEdit.value = true;
+        isAdopted.value = Boolean(row.adopted);
         editID.value = row.id;
         Object.assign(form, {
             name: row.name,
@@ -362,12 +376,15 @@ const acceptParams = async (row?: JavaOps.JavaAppInfo) => {
             logPath: row.logPath,
             serviceName: row.serviceName,
             maxBackups: row.maxBackups || 5,
+            preserveScripts: Boolean(row.preserveScripts),
+            pidFile: row.pidFile || '',
             remark: row.remark,
         });
         jdkSelectMode.value = row.customJavaHome ? 'custom' : 'registered';
         startOrRestart.value = row.status === 'Running';
     } else {
         isEdit.value = false;
+        isAdopted.value = false;
         editID.value = 0;
         const def = envs.value.find((e) => e.isDefault);
         Object.assign(form, {
@@ -391,6 +408,8 @@ const acceptParams = async (row?: JavaOps.JavaAppInfo) => {
             logPath: '',
             serviceName: '',
             maxBackups: 5,
+            preserveScripts: false,
+            pidFile: '',
             remark: '',
         });
         jdkSelectMode.value = 'registered';
@@ -507,6 +526,8 @@ const submit = async () => {
                 logPath: form.logPath,
                 serviceName: form.serviceName,
                 maxBackups: form.maxBackups,
+                preserveScripts: form.preserveScripts,
+                pidFile: form.pidFile,
                 restartAfter: startOrRestart.value,
                 remark: form.remark,
             });

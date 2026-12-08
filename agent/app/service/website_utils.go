@@ -1793,6 +1793,9 @@ func UpdateSSLConfig(websiteSSL model.WebsiteSSL) error {
 			global.LOG.Warnf("Certificate for %s saved, but OpenResty reload failed: %v", websiteSSL.PrimaryDomain, err)
 		}
 	}
+	if err := SyncWebsiteSSLToHostNginx(&websiteSSL); err != nil {
+		global.LOG.Warnf("Certificate for %s saved, but Host Nginx SSL sync/reload failed: %v", websiteSSL.PrimaryDomain, err)
+	}
 	if !global.IsMaster {
 		return nil
 	}

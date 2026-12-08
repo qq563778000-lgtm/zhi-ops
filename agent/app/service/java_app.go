@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/qq563778000-lgtm/zhi-ops/agent/app/dto/request"
@@ -47,6 +48,8 @@ type IJavaAppService interface {
 	DeleteBackup(req request.JavaAppDeleteBackupReq) error
 	Logs(req request.JavaAppLogReq) (*response.JavaAppLogRes, error)
 	Preview(id uint) (*response.JavaAppScriptPreview, error)
+	Scan() ([]response.JavaAppScanItem, error)
+	Adopt(req request.JavaAppAdoptReq) (*response.JavaAppInfo, error)
 }
 
 func NewIJavaAppService() IJavaAppService {
@@ -265,6 +268,7 @@ func (s *JavaAppService) Update(req request.JavaAppUpdate) (*response.JavaAppInf
 
 	prevMode := app.DeployMode
 	prevServiceName := app.ServiceName
+	prevExternal := isExternalJavaUnit(prevServiceName, app.UnitPath)
 
 	app.DisplayName = strings.TrimSpace(req.DisplayName)
 	if app.DisplayName == "" {
@@ -292,13 +296,19 @@ func (s *JavaAppService) Update(req request.JavaAppUpdate) (*response.JavaAppInf
 	if strings.TrimSpace(req.LogPath) != "" {
 		app.LogPath = filepath.Clean(strings.TrimSpace(req.LogPath))
 	}
+	if req.PidFile != "" || app.PidFile != "" {
+		app.PidFile = strings.TrimSpace(req.PidFile)
+	}
+	if req.PreserveScripts != nil {
+		app.PreserveScripts = *req.PreserveScripts
+	}
 	app.ServiceName = normalizeServiceName(app.Name, req.ServiceName)
 	if req.MaxBackups > 0 {
 		app.MaxBackups = req.MaxBackups
 	}
 	app.Remark = strings.TrimSpace(req.Remark)
 
-	if prevMode == constant.JavaDeployModeService && (app.DeployMode != constant.JavaDeployModeService || prevServiceName != app.ServiceName) {
+	if prevMode == constant.JavaDeployModeService && !prevExternal && (app.DeployMode != constant.JavaDeployModeService || prevServiceName != app.ServiceName) {
 		_ = removeSystemdUnit(prevServiceName)
 	}
 
@@ -309,7 +319,7 @@ func (s *JavaAppService) Update(req request.JavaAppUpdate) (*response.JavaAppInf
 	if err := javaAppRepo.Save(ctx, app); err != nil {
 		return nil, err
 	}
-	if app.DeployMode == constant.JavaDeployModeService {
+	if app.DeployMode == constant.JavaDeployModeService && !app.PreserveScripts {
 		if app.AutoStart {
 			_ = controller.Handle("enable", app.ServiceName)
 		} else {
@@ -325,14 +335,148 @@ func (s *JavaAppService) Update(req request.JavaAppUpdate) (*response.JavaAppInf
 	return &info, nil
 }
 
+func (s *JavaAppService) Scan() ([]response.JavaAppScanItem, error) {
+	existing, err := javaAppRepo.List()
+	if err != nil {
+		existing = nil
+	}
+	return scanHostJavaApps(existing), nil
+}
+
+func (s *JavaAppService) Adopt(req request.JavaAppAdoptReq) (*response.JavaAppInfo, error) {
+	name := strings.TrimSpace(req.Name)
+	if !javaAppNameRe.MatchString(name) {
+		return nil, fmt.Errorf("invalid application name %q: only letters, digits, ., _, - are allowed", name)
+	}
+	if exist, _ := javaAppRepo.GetFirst(repo.WithByName(name)); exist != nil {
+		return nil, fmt.Errorf("Java application %q already exists", name)
+	}
+	if req.Port < 0 || req.Port > 65535 {
+		return nil, fmt.Errorf("invalid port %d", req.Port)
+	}
+	workDir := filepath.Clean(strings.TrimSpace(req.WorkDir))
+	if workDir == "" || workDir == "." {
+		return nil, fmt.Errorf("workDir is required")
+	}
+	if req.AppType != constant.JavaAppTypeCustom && strings.TrimSpace(req.PackagePath) == "" && strings.TrimSpace(req.CustomCmd) == "" {
+		return nil, fmt.Errorf("packagePath or customCmd is required")
+	}
+
+	jdkID := req.JdkID
+	customJavaHome := normalizeJdkHomePath(req.CustomJavaHome)
+	if jdkID == 0 && customJavaHome != "" {
+		if envItem, err := javaEnvRepo.GetFirst(withJdkPath(customJavaHome)); err == nil && envItem != nil {
+			jdkID = envItem.ID
+			customJavaHome = ""
+		}
+	}
+	if !req.PreserveScripts {
+		if _, _, _, err := resolveAppJavaBinary(jdkID, customJavaHome); err != nil {
+			return nil, err
+		}
+	}
+
+	envJSON, err := marshalEnvList(req.EnvVars)
+	if err != nil {
+		return nil, err
+	}
+	maxBackups := req.MaxBackups
+	if maxBackups <= 0 {
+		maxBackups = 5
+	}
+	runUser := strings.TrimSpace(req.RunUser)
+	if runUser == "" {
+		runUser = "root"
+	}
+	version := strings.TrimSpace(req.Version)
+	if version == "" {
+		version = "adopted"
+	}
+	displayName := strings.TrimSpace(req.DisplayName)
+	if displayName == "" {
+		displayName = name
+	}
+	logPath := strings.TrimSpace(req.LogPath)
+	if logPath != "" {
+		logPath = filepath.Clean(logPath)
+	} else if !req.PreserveScripts {
+		logPath = filepath.Join(workDir, "logs", "app.log")
+	}
+	serviceName := strings.TrimSpace(req.ServiceName)
+	if req.DeployMode == constant.JavaDeployModeService || serviceName != "" {
+		serviceName = normalizeServiceName(name, serviceName)
+	}
+	unitPath := strings.TrimSpace(req.UnitPath)
+	if unitPath == "" && req.DeployMode == constant.JavaDeployModeService && serviceName != "" {
+		for _, dir := range []string{"/etc/systemd/system", "/lib/systemd/system", "/usr/lib/systemd/system"} {
+			candidate := filepath.Join(dir, serviceName)
+			if fileExistsNonDir(candidate) {
+				unitPath = candidate
+				break
+			}
+		}
+	}
+
+	app := &model.JavaApp{
+		Name:            name,
+		DisplayName:     displayName,
+		DeployMode:      req.DeployMode,
+		AppType:         req.AppType,
+		JdkID:           jdkID,
+		CustomJavaHome:  customJavaHome,
+		WorkDir:         workDir,
+		PackagePath:     strings.TrimSpace(req.PackagePath),
+		CurrentRelease:  version,
+		Version:         version,
+		CustomCmd:       strings.TrimSpace(req.CustomCmd),
+		Port:            req.Port,
+		JvmOpts:         strings.TrimSpace(req.JvmOpts),
+		ProgramArgs:     strings.TrimSpace(req.ProgramArgs),
+		EnvVars:         envJSON,
+		RunUser:         runUser,
+		AutoStart:       req.AutoStart,
+		HealthCheckURL:  strings.TrimSpace(req.HealthCheckURL),
+		LogPath:         logPath,
+		ServiceName:     serviceName,
+		MaxBackups:      maxBackups,
+		Adopted:         true,
+		PreserveScripts: req.PreserveScripts,
+		PidFile:         strings.TrimSpace(req.PidFile),
+		UnitPath:        unitPath,
+		Status:          constant.StatusStopped,
+		Remark:          strings.TrimSpace(req.Remark),
+	}
+
+	if !app.PreserveScripts {
+		if err := syncJavaAppArtifacts(app); err != nil {
+			return nil, err
+		}
+	}
+
+	ctx := context.Background()
+	if err := javaAppRepo.Create(ctx, app); err != nil {
+		return nil, err
+	}
+
+	info := s.enrichJavaAppInfo(app)
+	if info.Status != app.Status {
+		app.Status = info.Status
+		_ = javaAppRepo.Save(ctx, app)
+	}
+	return &info, nil
+}
+
 func (s *JavaAppService) Delete(req request.JavaAppDeleteReq) error {
 	app, err := javaAppRepo.GetFirst(repo.WithByID(req.ID))
 	if err != nil {
 		return fmt.Errorf("Java application not found")
 	}
-	_ = s.stopJavaApp(app)
-	if app.DeployMode == constant.JavaDeployModeService || app.ServiceName != "" {
-		_ = removeSystemdUnit(app.ServiceName)
+	isExternal := app.PreserveScripts || isExternalJavaUnit(app.ServiceName, app.UnitPath)
+	if !isExternal || req.RemoveUnit {
+		_ = s.stopJavaApp(app)
+		if app.DeployMode == constant.JavaDeployModeService || app.ServiceName != "" {
+			_ = removeSystemdUnit(app.ServiceName)
+		}
 	}
 	if req.RemoveWork && app.WorkDir != "" && app.WorkDir != "/" {
 		_ = os.RemoveAll(app.WorkDir)
@@ -461,12 +605,17 @@ func (s *JavaAppService) SwitchMode(req request.JavaAppSwitchModeReq) error {
 	if wasRunning {
 		_ = s.stopJavaApp(app)
 	}
-	if app.DeployMode == constant.JavaDeployModeService {
+	if app.DeployMode == constant.JavaDeployModeService && !isExternalJavaUnit(app.ServiceName, app.UnitPath) {
 		_ = removeSystemdUnit(app.ServiceName)
 	}
 	app.DeployMode = req.DeployMode
-	if app.ServiceName == "" {
+	app.PreserveScripts = false
+	if app.ServiceName == "" || (req.DeployMode == constant.JavaDeployModeService && !strings.HasPrefix(app.ServiceName, "zhiops-java-")) {
 		app.ServiceName = defaultJavaServiceName(app.Name)
+		app.UnitPath = filepath.Join("/etc/systemd/system", app.ServiceName)
+	}
+	if app.LogPath == "" {
+		app.LogPath = filepath.Join(app.WorkDir, "logs", "app.log")
 	}
 	if err := syncJavaAppArtifacts(app); err != nil {
 		return err
@@ -681,7 +830,7 @@ func (s *JavaAppService) Logs(req request.JavaAppLogReq) (*response.JavaAppLogRe
 	if source == "" {
 		source = "file"
 	}
-	if source == "journal" && app.DeployMode == constant.JavaDeployModeService {
+	if (source == "journal" || (source == "file" && strings.TrimSpace(app.LogPath) == "")) && app.DeployMode == constant.JavaDeployModeService && app.ServiceName != "" {
 		out, cmdErr := exec.Command("journalctl", "-u", app.ServiceName, "-n", strconv.Itoa(lines), "--no-pager").CombinedOutput()
 		if cmdErr != nil && len(out) == 0 {
 			return nil, fmt.Errorf("journalctl failed: %w", cmdErr)
@@ -691,6 +840,9 @@ func (s *JavaAppService) Logs(req request.JavaAppLogReq) (*response.JavaAppLogRe
 			Path:    app.ServiceName,
 			Content: filterLogLines(string(out), req.Filter),
 		}, nil
+	}
+	if strings.TrimSpace(app.LogPath) == "" {
+		return &response.JavaAppLogRes{Source: "file", Path: "", Content: ""}, nil
 	}
 	content, err := tailFileLines(app.LogPath, lines)
 	if err != nil {
@@ -735,9 +887,18 @@ func (s *JavaAppService) Preview(id uint) (*response.JavaAppScriptPreview, error
 			javaBin = "java"
 		}
 	}
-	servicePath := filepath.Join("/etc/systemd/system", app.ServiceName)
+	servicePath := strings.TrimSpace(app.UnitPath)
+	if servicePath == "" && app.ServiceName != "" {
+		servicePath = filepath.Join("/etc/systemd/system", app.ServiceName)
+	}
+	serviceUnit := renderJavaSystemdUnit(app)
+	if app.PreserveScripts && servicePath != "" {
+		if existingUnit, readErr := os.ReadFile(servicePath); readErr == nil {
+			serviceUnit = string(existingUnit)
+		}
+	}
 	statusInfo := ""
-	if app.DeployMode == constant.JavaDeployModeService {
+	if app.DeployMode == constant.JavaDeployModeService && app.ServiceName != "" {
 		if out, err := exec.Command("systemctl", "status", app.ServiceName, "--no-pager").CombinedOutput(); err == nil || len(out) > 0 {
 			statusInfo = string(out)
 		}
@@ -746,7 +907,7 @@ func (s *JavaAppService) Preview(id uint) (*response.JavaAppScriptPreview, error
 		DeployMode:  app.DeployMode,
 		ServiceName: app.ServiceName,
 		ServicePath: servicePath,
-		ServiceUnit: renderJavaSystemdUnit(app),
+		ServiceUnit: serviceUnit,
 		EnvScript:   renderJavaAppEnvScript(app, javaHome, jdkEnvVars),
 		RunScript:   renderJavaRunScript(app, javaBin),
 		StartScript: renderJavaTraditionalStartScript(app),
@@ -760,10 +921,55 @@ func (s *JavaAppService) startJavaApp(app *model.JavaApp) error {
 		return controller.HandleStart(app.ServiceName)
 	}
 	startScript := filepath.Join(app.WorkDir, "bin", "start.sh")
-	out, err := exec.Command("/bin/sh", startScript).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("start failed: %v (%s)", err, strings.TrimSpace(string(out)))
+	if fileExistsNonDir(startScript) {
+		out, err := exec.Command("/bin/sh", startScript).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("start failed: %v (%s)", err, strings.TrimSpace(string(out)))
+		}
+		return nil
 	}
+	if !app.PreserveScripts {
+		return fmt.Errorf("start script %q not found", startScript)
+	}
+	// Fallback for adopted traditional process without start.sh
+	if _, running := detectJavaAppProcess(app); running {
+		return nil
+	}
+	_, javaBin, _, err := resolveAppJavaBinary(app.JdkID, app.CustomJavaHome)
+	if err != nil {
+		javaBin = "java"
+	}
+	logTarget := strings.TrimSpace(app.LogPath)
+	if logTarget == "" {
+		logTarget = filepath.Join(app.WorkDir, "logs", app.Name+".log")
+	}
+	_ = os.MkdirAll(filepath.Dir(logTarget), constant.DirPerm)
+	pidTarget := strings.TrimSpace(app.PidFile)
+	if pidTarget == "" {
+		pidTarget = javaAppPidFile(app)
+	}
+	_ = os.MkdirAll(filepath.Dir(pidTarget), constant.DirPerm)
+	var cmdBody string
+	if app.AppType == constant.JavaAppTypeCustom && strings.TrimSpace(app.CustomCmd) != "" {
+		cmdBody = strings.TrimSpace(app.CustomCmd)
+	} else {
+		parts := []string{shellSingleQuote(javaBin)}
+		if strings.TrimSpace(app.JvmOpts) != "" {
+			parts = append(parts, strings.TrimSpace(app.JvmOpts))
+		}
+		parts = append(parts, "-jar", shellSingleQuote(app.PackagePath))
+		if strings.TrimSpace(app.ProgramArgs) != "" {
+			parts = append(parts, strings.TrimSpace(app.ProgramArgs))
+		}
+		cmdBody = strings.Join(parts, " ")
+	}
+	shellLine := fmt.Sprintf("cd %s && nohup %s >> %s 2>&1 & echo $! > %s",
+		shellSingleQuote(app.WorkDir), cmdBody, shellSingleQuote(logTarget), shellSingleQuote(pidTarget))
+	out, err := exec.Command("/bin/sh", "-c", shellLine).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("start adopted process failed: %v (%s)", err, strings.TrimSpace(string(out)))
+	}
+	time.Sleep(800 * time.Millisecond)
 	return nil
 }
 
@@ -776,13 +982,24 @@ func (s *JavaAppService) stopJavaApp(app *model.JavaApp) error {
 		return controller.HandleStop(app.ServiceName)
 	}
 	stopScript := filepath.Join(app.WorkDir, "bin", "stop.sh")
-	if !fileExistsNonDir(stopScript) {
+	if fileExistsNonDir(stopScript) {
+		out, err := exec.Command("/bin/sh", stopScript).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("stop failed: %v (%s)", err, strings.TrimSpace(string(out)))
+		}
 		return nil
 	}
-	out, err := exec.Command("/bin/sh", stopScript).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("stop failed: %v (%s)", err, strings.TrimSpace(string(out)))
+	pid, running := detectJavaAppProcess(app)
+	if !running || pid <= 0 {
+		return nil
 	}
+	if err := stopProcessGracefully(pid); err != nil {
+		return err
+	}
+	if app.PidFile != "" {
+		_ = os.Remove(app.PidFile)
+	}
+	_ = os.Remove(javaAppPidFile(app))
 	return nil
 }
 
@@ -791,42 +1008,52 @@ func (s *JavaAppService) restartJavaApp(app *model.JavaApp) error {
 		return controller.HandleRestart(app.ServiceName)
 	}
 	restartScript := filepath.Join(app.WorkDir, "bin", "restart.sh")
-	out, err := exec.Command("/bin/sh", restartScript).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("restart failed: %v (%s)", err, strings.TrimSpace(string(out)))
+	if fileExistsNonDir(restartScript) && !app.PreserveScripts {
+		out, err := exec.Command("/bin/sh", restartScript).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("restart failed: %v (%s)", err, strings.TrimSpace(string(out)))
+		}
+		return nil
 	}
-	return nil
+	if err := s.stopJavaApp(app); err != nil {
+		return err
+	}
+	return s.startJavaApp(app)
 }
 
 func (s *JavaAppService) enrichJavaAppInfo(app *model.JavaApp) response.JavaAppInfo {
 	info := response.JavaAppInfo{
-		ID:             app.ID,
-		CreatedAt:      app.CreatedAt,
-		UpdatedAt:      app.UpdatedAt,
-		Name:           app.Name,
-		DisplayName:    app.DisplayName,
-		DeployMode:     app.DeployMode,
-		AppType:        app.AppType,
-		JdkID:          app.JdkID,
-		CustomJavaHome: app.CustomJavaHome,
-		WorkDir:        app.WorkDir,
-		PackagePath:    app.PackagePath,
-		CurrentRelease: app.CurrentRelease,
-		Version:        app.Version,
-		CustomCmd:      app.CustomCmd,
-		Port:           app.Port,
-		JvmOpts:        app.JvmOpts,
-		ProgramArgs:    app.ProgramArgs,
-		EnvVars:        unmarshalEnvList(app.EnvVars),
-		RunUser:        app.RunUser,
-		AutoStart:      app.AutoStart,
-		HealthCheckURL: app.HealthCheckURL,
-		LogPath:        app.LogPath,
-		ServiceName:    app.ServiceName,
-		MaxBackups:     app.MaxBackups,
-		Status:         app.Status,
-		Message:        app.Message,
-		Remark:         app.Remark,
+		ID:              app.ID,
+		CreatedAt:       app.CreatedAt,
+		UpdatedAt:       app.UpdatedAt,
+		Name:            app.Name,
+		DisplayName:     app.DisplayName,
+		DeployMode:      app.DeployMode,
+		AppType:         app.AppType,
+		JdkID:           app.JdkID,
+		CustomJavaHome:  app.CustomJavaHome,
+		WorkDir:         app.WorkDir,
+		PackagePath:     app.PackagePath,
+		CurrentRelease:  app.CurrentRelease,
+		Version:         app.Version,
+		CustomCmd:       app.CustomCmd,
+		Port:            app.Port,
+		JvmOpts:         app.JvmOpts,
+		ProgramArgs:     app.ProgramArgs,
+		EnvVars:         unmarshalEnvList(app.EnvVars),
+		RunUser:         app.RunUser,
+		AutoStart:       app.AutoStart,
+		HealthCheckURL:  app.HealthCheckURL,
+		LogPath:         app.LogPath,
+		ServiceName:     app.ServiceName,
+		MaxBackups:      app.MaxBackups,
+		Adopted:         app.Adopted,
+		PreserveScripts: app.PreserveScripts,
+		PidFile:         app.PidFile,
+		UnitPath:        app.UnitPath,
+		Status:          app.Status,
+		Message:         app.Message,
+		Remark:          app.Remark,
 	}
 
 	if app.JdkID > 0 {
@@ -897,6 +1124,9 @@ func resolveAppJavaBinary(jdkID uint, customHome string) (javaHome string, javaB
 }
 
 func syncJavaAppArtifacts(app *model.JavaApp) error {
+	if app.PreserveScripts {
+		return nil
+	}
 	javaHome, javaBin, jdkEnvVars, err := resolveAppJavaBinary(app.JdkID, app.CustomJavaHome)
 	if err != nil {
 		return err
@@ -1126,22 +1356,21 @@ exit 3
 `, pidFile)
 }
 
-func detectJavaAppProcess(app *model.JavaApp) (int, bool) {
-	if app.DeployMode == constant.JavaDeployModeService && app.ServiceName != "" {
-		active, _ := controller.CheckActive(app.ServiceName)
-		out, err := exec.Command("systemctl", "show", "-p", "MainPID", "--value", app.ServiceName).Output()
-		if err == nil {
-			if pid, convErr := strconv.Atoi(strings.TrimSpace(string(out))); convErr == nil && pid > 0 {
-				return pid, active
-			}
-		}
-		if active {
-			return 0, true
-		}
+func isExternalJavaUnit(serviceName, unitPath string) bool {
+	if strings.TrimSpace(unitPath) != "" && !strings.HasPrefix(filepath.Base(unitPath), "zhiops-java-") {
+		return true
+	}
+	if strings.TrimSpace(serviceName) != "" && !strings.HasPrefix(serviceName, "zhiops-java-") {
+		return true
+	}
+	return false
+}
+
+func readLivePIDFile(pidPath string) (int, bool) {
+	if strings.TrimSpace(pidPath) == "" {
 		return 0, false
 	}
-
-	pidRaw, err := os.ReadFile(javaAppPidFile(app))
+	pidRaw, err := os.ReadFile(pidPath)
 	if err != nil {
 		return 0, false
 	}
@@ -1153,6 +1382,60 @@ func detectJavaAppProcess(app *model.JavaApp) (int, bool) {
 		return 0, false
 	}
 	return pid, true
+}
+
+func stopProcessGracefully(pid int) error {
+	if pid <= 0 {
+		return nil
+	}
+	proc, err := os.FindProcess(pid)
+	if err != nil {
+		return nil
+	}
+	_ = proc.Signal(syscall.SIGTERM)
+	for i := 0; i < 15; i++ {
+		if _, statErr := os.Stat(fmt.Sprintf("/proc/%d", pid)); statErr != nil {
+			return nil
+		}
+		time.Sleep(1 * time.Second)
+	}
+	_ = proc.Kill()
+	return nil
+}
+
+func detectJavaAppProcess(app *model.JavaApp) (int, bool) {
+	if app.DeployMode == constant.JavaDeployModeService && app.ServiceName != "" {
+		active, _ := controller.CheckActive(app.ServiceName)
+		out, err := exec.Command("systemctl", "show", "-p", "MainPID", "--value", app.ServiceName).Output()
+		if err == nil {
+			if pid, convErr := strconv.Atoi(strings.TrimSpace(string(out))); convErr == nil && pid > 0 {
+				return pid, active
+			}
+		}
+		if active {
+			if pid, ok := readLivePIDFile(app.PidFile); ok {
+				return pid, true
+			}
+			if pid := findRunningJavaPIDBySignature("/proc", app.PackagePath, app.WorkDir, app.CustomCmd); pid > 0 {
+				return pid, true
+			}
+			return 0, true
+		}
+		return 0, false
+	}
+
+	if pid, ok := readLivePIDFile(app.PidFile); ok {
+		return pid, true
+	}
+	if pid, ok := readLivePIDFile(javaAppPidFile(app)); ok {
+		return pid, true
+	}
+	if app.Adopted || app.PreserveScripts {
+		if pid := findRunningJavaPIDBySignature("/proc", app.PackagePath, app.WorkDir, app.CustomCmd); pid > 0 {
+			return pid, true
+		}
+	}
+	return 0, false
 }
 
 func isJavaAppRunning(app *model.JavaApp) bool {

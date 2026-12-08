@@ -29,6 +29,8 @@ func (r *JavaOpsRouter) InitRouter(Router *gin.RouterGroup) {
 	{
 		appGroup.POST("/search", baseApi.SearchJavaApps)
 		appGroup.GET("/all", baseApi.ListAllJavaApps)
+		appGroup.GET("/scan", baseApi.ScanJavaApps)
+		appGroup.POST("/adopt", baseApi.AdoptJavaApp)
 		appGroup.GET("/:id", baseApi.GetJavaApp)
 		appGroup.POST("", baseApi.CreateJavaApp)
 		appGroup.POST("/update", baseApi.UpdateJavaApp)

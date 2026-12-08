@@ -337,3 +337,26 @@ func (b *BaseApi) CheckJavaAppHealth(c *gin.Context) {
 	}
 	helper.SuccessWithData(c, res)
 }
+
+func (b *BaseApi) ScanJavaApps(c *gin.Context) {
+	items, err := javaAppService.Scan()
+	if err != nil {
+		helper.InternalServer(c, err)
+		return
+	}
+	helper.SuccessWithData(c, items)
+}
+
+func (b *BaseApi) AdoptJavaApp(c *gin.Context) {
+	var req request.JavaAppAdoptReq
+	if err := helper.CheckBindAndValidate(&req, c); err != nil {
+		return
+	}
+	res, err := javaAppService.Adopt(req)
+	if err != nil {
+		helper.InternalServer(c, err)
+		return
+	}
+	helper.SuccessWithData(c, res)
+}
+

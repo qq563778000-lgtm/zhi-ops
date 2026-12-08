@@ -302,3 +302,210 @@ func TestFilterLogLines(t *testing.T) {
 	}
 }
 
+func TestCollectHostJdkCandidatesInRoots(t *testing.T) {
+	tmp := t.TempDir()
+	mustCreateJava := func(parts ...string) string {
+		home := filepath.Join(parts...)
+		javaBin := filepath.Join(home, "bin", "java")
+		if err := os.MkdirAll(filepath.Dir(javaBin), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(javaBin, []byte("#!/bin/sh\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		return home
+	}
+
+	optRoot := filepath.Join(tmp, "opt")
+	sdkRoot := filepath.Join(tmp, "home", "dev", ".sdkman", "candidates", "java")
+
+	d1 := mustCreateJava(optRoot, "jdk-17")
+	d2 := mustCreateJava(optRoot, "vendor", "jdk-21")
+	macBundle := filepath.Join(optRoot, "zulu-11.jdk")
+	d3 := mustCreateJava(macBundle, "Contents", "Home")
+	d4 := mustCreateJava(sdkRoot, "17.0.12-tem")
+
+	got := collectHostJdkCandidatesInRoots([]string{optRoot, sdkRoot})
+	gotSet := make(map[string]struct{}, len(got))
+	for _, item := range got {
+		gotSet[filepath.Clean(item)] = struct{}{}
+	}
+
+	for _, want := range []string{d1, d2, d3, d4} {
+		if _, ok := gotSet[filepath.Clean(want)]; !ok {
+			t.Fatalf("expected JDK candidate %q in %v", want, got)
+		}
+	}
+}
+
+func TestParseSystemdJavaUnitAndCommandArgs(t *testing.T) {
+	tmp := t.TempDir()
+	workDir := filepath.Join(tmp, "order-svc")
+	if err := os.MkdirAll(workDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Direct ExecStart Java command with line continuation
+	unitContent := `[Unit]
+Description=Legacy Order Service
+[Service]
+User=appuser
+WorkingDirectory=` + workDir + `
+PIDFile=/var/run/order.pid
+StandardOutput=append:/var/log/order/app.log
+ExecStart=/opt/jdk-17/bin/java -Xms512m \
+  -Xmx1g -jar app/order-service.jar --server.port=8091 --spring.profiles.active=prod
+`
+	u1, ok := parseSystemdJavaUnit("order.service", "/etc/systemd/system/order.service", unitContent)
+	if !ok {
+		t.Fatalf("expected systemd unit to be detected as Java")
+	}
+	if u1.RunUser != "appuser" || u1.PidFile != "/var/run/order.pid" || u1.LogPath != "/var/log/order/app.log" {
+		t.Fatalf("unexpected unit metadata: %+v", u1)
+	}
+	if u1.AppType != constant.JavaAppTypeJar || u1.PortHint != 8091 {
+		t.Fatalf("unexpected parsed type/port: type=%q port=%d", u1.AppType, u1.PortHint)
+	}
+	wantJar := filepath.Join(workDir, "app", "order-service.jar")
+	if filepath.Clean(u1.PackagePath) != filepath.Clean(wantJar) {
+		t.Fatalf("PackagePath got %q, want %q", u1.PackagePath, wantJar)
+	}
+	if !strings.Contains(u1.JvmOpts, "-Xmx1g") || !strings.Contains(u1.ProgramArgs, "--spring.profiles.active=prod") {
+		t.Fatalf("unexpected opts/args: jvm=%q prog=%q", u1.JvmOpts, u1.ProgramArgs)
+	}
+
+	// 2. Shell script wrapper with JAVA_HOME
+	scriptPath := filepath.Join(workDir, "start.sh")
+	scriptBody := `#!/bin/sh
+export JAVA_HOME=/opt/custom-jdk-21
+cd ` + workDir + `
+exec $JAVA_HOME/bin/java -Dserver.port=9002 -jar billing.jar --env=staging
+`
+	if err := os.WriteFile(scriptPath, []byte(scriptBody), 0755); err != nil {
+		t.Fatal(err)
+	}
+	wrappedUnit := `[Service]
+WorkingDirectory=` + workDir + `
+ExecStart=/bin/sh ` + scriptPath + `
+`
+	u2, ok := parseSystemdJavaUnit("billing.service", "/etc/systemd/system/billing.service", wrappedUnit)
+	if !ok {
+		t.Fatalf("expected shell-wrapped systemd unit to be detected as Java")
+	}
+	if u2.PortHint != 9002 || filepath.Clean(u2.PackagePath) != filepath.Clean(filepath.Join(workDir, "billing.jar")) {
+		t.Fatalf("unexpected wrapped parse: %+v", u2)
+	}
+	if filepath.Clean(u2.CustomJavaHome) != filepath.Clean("/opt/custom-jdk-21") {
+		t.Fatalf("CustomJavaHome got %q, want /opt/custom-jdk-21", u2.CustomJavaHome)
+	}
+
+	// 3. Non-Java unit should be ignored
+	nonJava := `[Service]
+ExecStart=/usr/sbin/nginx -g "daemon off;"
+`
+	if _, ok := parseSystemdJavaUnit("nginx.service", "/lib/systemd/system/nginx.service", nonJava); ok {
+		t.Fatalf("nginx.service should not be classified as a Java unit")
+	}
+}
+
+func TestBuildJavaAppScanItems(t *testing.T) {
+	units := []scannedSystemdJavaUnit{
+		{
+			ServiceName: "orders.service",
+			UnitPath:    "/etc/systemd/system/orders.service",
+			AppType:     constant.JavaAppTypeJar,
+			PackagePath: "/opt/orders/orders.jar",
+			WorkDir:     "/opt/orders",
+			PortHint:    8081,
+		},
+	}
+	procs := []scannedProcJava{
+		{
+			PID:         101,
+			ServiceUnit: "orders.service",
+			PackagePath: "/opt/orders/orders.jar",
+			WorkDir:     "/opt/orders",
+			Ports:       []int{8081},
+			MemoryMB:    256.5,
+			CommandLine: "java -jar /opt/orders/orders.jar",
+		},
+		{
+			PID:         202,
+			PackagePath: "/srv/legacy/gateway.jar",
+			WorkDir:     "/srv/legacy",
+			AppType:     constant.JavaAppTypeJar,
+			Ports:       []int{9090},
+			MemoryMB:    128.0,
+			CommandLine: "java -jar /srv/legacy/gateway.jar",
+		},
+	}
+	existing := []model.JavaApp{
+		{
+			ID:          7,
+			Name:        "orders-managed",
+			ServiceName: "orders.service",
+			PackagePath: "/opt/orders/orders.jar",
+		},
+	}
+
+	items := buildJavaAppScanItems(units, procs, existing, false)
+	if len(items) != 2 {
+		t.Fatalf("expected 2 merged scan items (deduped PID 101 into orders.service), got %d: %+v", len(items), items)
+	}
+
+	var managedCount, unmanagedCount int
+	for _, it := range items {
+		if it.AlreadyManaged {
+			managedCount++
+			if it.ManagedAppID != 7 || it.PID != 101 || !it.Running || it.MemoryMB != 256.5 {
+				t.Fatalf("unexpected merged managed item: %+v", it)
+			}
+		} else {
+			unmanagedCount++
+			if it.SourceType != "process" || it.DeployMode != constant.JavaDeployModeTraditional || it.Port != 9090 {
+				t.Fatalf("unexpected unmanaged process item: %+v", it)
+			}
+		}
+	}
+	if managedCount != 1 || unmanagedCount != 1 {
+		t.Fatalf("expected 1 managed + 1 unmanaged item, got %d / %d", managedCount, unmanagedCount)
+	}
+}
+
+func TestSyncJavaAppArtifactsPreserveScripts(t *testing.T) {
+	tmp := t.TempDir()
+	workDir := filepath.Join(tmp, "external-app")
+	binDir := filepath.Join(workDir, "bin")
+	if err := os.MkdirAll(binDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	customRun := filepath.Join(binDir, "run.sh")
+	sentinel := "#!/bin/sh\necho custom-do-not-overwrite\n"
+	if err := os.WriteFile(customRun, []byte(sentinel), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	app := &model.JavaApp{
+		Name:            "external-app",
+		DeployMode:      constant.JavaDeployModeTraditional,
+		AppType:         constant.JavaAppTypeJar,
+		WorkDir:         workDir,
+		PackagePath:     filepath.Join(workDir, "app.jar"),
+		Adopted:         true,
+		PreserveScripts: true,
+	}
+	if err := syncJavaAppArtifacts(app); err != nil {
+		t.Fatalf("syncJavaAppArtifacts with PreserveScripts=true returned error: %v", err)
+	}
+	after, err := os.ReadFile(customRun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != sentinel {
+		t.Fatalf("PreserveScripts=true modified existing run.sh: got %q", string(after))
+	}
+	if fileExistsNonDir(filepath.Join(binDir, "env.sh")) {
+		t.Fatalf("PreserveScripts=true should not generate env.sh")
+	}
+}
+

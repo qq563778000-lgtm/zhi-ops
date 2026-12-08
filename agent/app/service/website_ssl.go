@@ -615,6 +615,9 @@ func (w WebsiteSSLService) obtainSSL(id uint, autoRenew bool) error {
 				}
 			}
 		}
+		if err := SyncWebsiteSSLToHostNginx(websiteSSL); err != nil {
+			printSSLLog(logger, "ErrUpdateWebsiteSSL", map[string]interface{}{"name": websiteSSL.PrimaryDomain, "err": err.Error()})
+		}
 		reloadSystemSSL(websiteSSL, logger)
 		if websiteSSL.PushNode {
 			if err = pushSSLToNode(websiteSSL, logger); err != nil {
@@ -1140,6 +1143,9 @@ func (w WebsiteSSLService) ImportMasterSSL(create model.WebsiteSSL) error {
 		}
 	}
 	syncErr := writeSSLSyncFiles(websiteSSL.SyncDir, websiteSSL.Pem, websiteSSL.PrivateKey)
+	if err := SyncWebsiteSSLToHostNginx(websiteSSL); err != nil {
+		syncErr = errors.Join(syncErr, fmt.Errorf("sync host nginx ssl for %s: %w", websiteSSL.PrimaryDomain, err))
+	}
 	websites, err := websiteRepo.GetBy(websiteRepo.WithWebsiteSSLID(websiteSSL.ID))
 	if err != nil {
 		return errors.Join(syncErr, err)
