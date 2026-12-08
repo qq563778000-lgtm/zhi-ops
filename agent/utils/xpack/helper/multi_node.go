@@ -4,6 +4,9 @@ import (
 	"crypto/tls"
 	"net"
 	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/qq563778000-lgtm/zhi-ops/agent/app/dto"
@@ -11,6 +14,7 @@ import (
 	"github.com/qq563778000-lgtm/zhi-ops/agent/buserr"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/global"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/common"
+	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/encrypt"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/xpack/providers"
 	"github.com/gin-gonic/gin"
 )
@@ -50,15 +54,47 @@ func (m *multiNodeHelper) IsXpack() bool {
 
 func (m *multiNodeHelper) LoadRequestTransport() *http.Transport {
 	return &http.Transport{
+		Proxy:           loadTransportProxy(),
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 		DialContext: (&net.Dialer{
 			Timeout:   60 * time.Second,
 			KeepAlive: 60 * time.Second,
 		}).DialContext,
-		TLSHandshakeTimeout:   5 * time.Second,
-		ResponseHeaderTimeout: 10 * time.Second,
+		TLSHandshakeTimeout:   15 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
 		IdleConnTimeout:       15 * time.Second,
 	}
+}
+
+func loadTransportProxy() func(*http.Request) (*url.URL, error) {
+	if global.DB != nil {
+		var rows []model.Setting
+		if err := global.DB.Where("key IN ?", []string{"ProxyType", "ProxyUrl", "ProxyPort", "ProxyUser", "ProxyPasswd"}).Find(&rows).Error; err == nil {
+			settings := make(map[string]string, len(rows))
+			for _, row := range rows {
+				settings[row.Key] = row.Value
+			}
+			kind, host, port := settings["ProxyType"], strings.TrimSpace(settings["ProxyUrl"]), strings.TrimSpace(settings["ProxyPort"])
+			if (kind == "http" || kind == "https" || kind == "socks5") && host != "" && port != "" {
+				if number, err := strconv.Atoi(port); err == nil && number >= 1 && number <= 65535 {
+					if !strings.Contains(host, "://") {
+						host = kind + "://" + host
+					}
+					if address, err := url.Parse(host); err == nil && address.Scheme == kind && address.Hostname() != "" && address.User == nil && address.RawQuery == "" && address.Fragment == "" && (address.Path == "" || address.Path == "/") {
+						address.Host = net.JoinHostPort(address.Hostname(), port)
+						address.Path = ""
+						if settings["ProxyUser"] != "" {
+							if password, err := encrypt.StringDecrypt(settings["ProxyPasswd"]); err == nil {
+								address.User = url.UserPassword(settings["ProxyUser"], password)
+							}
+						}
+						return http.ProxyURL(address)
+					}
+				}
+			}
+		}
+	}
+	return http.ProxyFromEnvironment
 }
 
 func (m *multiNodeHelper) ValidateCertificate(c *gin.Context) bool {

@@ -961,8 +961,22 @@ func MergeAppEnvironment(params map[string]interface{}, envParams map[string]str
 	}
 }
 
+func rewriteAppRepoURL(rawURL string) string {
+	repoURL := global.AppRepoURL()
+	if repoURL == "" || repoURL == global.DefaultAppRepoURL {
+		return rawURL
+	}
+	if rawURL == global.DefaultAppRepoURL {
+		return repoURL
+	}
+	if strings.HasPrefix(rawURL, global.DefaultAppRepoURL+"/") {
+		return repoURL + strings.TrimPrefix(rawURL, global.DefaultAppRepoURL)
+	}
+	return rawURL
+}
+
 func appDownloadURL(rawURL, version string) (string, error) {
-	parsedURL, err := url.Parse(rawURL)
+	parsedURL, err := url.Parse(rewriteAppRepoURL(rawURL))
 	if err != nil {
 		return "", err
 	}
@@ -1413,8 +1427,9 @@ func getApps(oldApps []model.App, items []dto.AppDefine, systemVersion string, t
 		app.Architectures = strings.Join(config.Architectures, ",")
 		app.GpuSupport = config.GpuSupport
 		app.BatchInstallSupport = config.BatchInstallSupport
-		if appicon.IsRemoteURL(item.Icon) {
-			app.Icon = item.Icon
+		resolvedIcon := rewriteAppRepoURL(item.Icon)
+		if appicon.IsRemoteURL(resolvedIcon) {
+			app.Icon = resolvedIcon
 		} else if item.Icon != "" {
 			global.LOG.Warnf("[AppStore] invalid icon URL for app %s, keeping existing icon", key)
 		}

@@ -81,13 +81,14 @@ func ResourceURL() string {
 }
 
 const (
-	AppRepoHostCN   = "raw.githubusercontent.com"
-	AppRepoHostIntl = "github.com"
+	AppRepoHostCN     = "raw.githubusercontent.com"
+	AppRepoHostIntl   = "github.com"
+	DefaultAppRepoURL = "https://raw.githubusercontent.com/qq563778000-lgtm/zhi-ops-appstore/dist"
 )
 
 func AppRepoURL() string {
 	if custom := strings.TrimSpace(os.Getenv("ZHIOPS_APP_REPO_URL")); custom != "" {
 		return strings.TrimRight(custom, "/")
 	}
-	return "https://raw.githubusercontent.com/qq563778000-lgtm/zhi-ops-appstore/dist"
+	return DefaultAppRepoURL
 }
