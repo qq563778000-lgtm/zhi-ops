@@ -23,8 +23,9 @@ type APIConfig struct {
 }
 
 const (
-	AuthModeBearer  = "bearer"
-	AuthModeXAPIKey = "x-api-key"
+	AuthModeBearer      = "bearer"
+	AuthModeXAPIKey     = "x-api-key"
+	AuthModeXGoogAPIKey = "x-goog-api-key"
 )
 
 type Meta struct {
@@ -788,6 +789,15 @@ func DisplayNameKey(key string) string {
 		return ""
 	}
 	return meta.DisplayNameKey
+}
+
+func AllowsOptionalAPIKey(provider string) bool {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "custom", "vllm", "ollama", "llmman":
+		return true
+	default:
+		return false
+	}
 }
 
 func NormalizeModelID(provider, modelID string) string {

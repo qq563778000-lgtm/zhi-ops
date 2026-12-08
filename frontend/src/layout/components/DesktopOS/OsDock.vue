@@ -239,9 +239,9 @@ const desktopStore = DesktopStore();
 const addPopoverVisible = ref(false);
 const dockSearch = ref('');
 
-const pinnedIdSet = computed(() => new Set(desktopStore.dockPinnedApps.map((a) => a.id)));
+const dockPinnedIdSet = computed(() => new Set(desktopStore.dockPinnedApps.map((a) => a.id)));
 
-const unpinnedWindows = computed(() => desktopStore.windows.filter((w) => !pinnedIdSet.value.has(w.appId)));
+const unpinnedWindows = computed(() => desktopStore.windows.filter((w) => !dockPinnedIdSet.value.has(w.appId)));
 
 const filterAppsByQuery = (apps: OSAppDef[]) => {
     const q = dockSearch.value.trim().toLowerCase();
@@ -271,16 +271,28 @@ const openEcosystemFromDock = () => {
     desktopStore.openPath('/ecosystem');
 };
 
-const findWindowByAppId = (appId: string) => desktopStore.windows.find((w) => w.appId === appId);
+const windowByAppIdMap = computed(() => {
+    const map = new Map<string, OSWindow>();
+    for (const win of desktopStore.windows) {
+        if (!map.has(win.appId)) {
+            map.set(win.appId, win);
+        }
+    }
+    return map;
+});
 
-const isAppOpen = (appId: string) => Boolean(findWindowByAppId(appId));
+const pinnedIdSet = computed(() => new Set(desktopStore.pinnedAppIds));
+
+const findWindowByAppId = (appId: string) => windowByAppIdMap.value.get(appId);
+
+const isAppOpen = (appId: string) => windowByAppIdMap.value.has(appId);
 
 const isAppFocused = (appId: string) => {
     const win = findWindowByAppId(appId);
     return Boolean(win && !win.minimized && desktopStore.activeWindowId === win.id);
 };
 
-const isPinned = (appId: string) => desktopStore.pinnedAppIds.includes(appId);
+const isPinned = (appId: string) => pinnedIdSet.value.has(appId);
 
 const handleAppClick = (app: OSAppDef) => {
     closeMenu();
@@ -409,13 +421,14 @@ onBeforeUnmount(() => {
     overflow-x: auto;
     padding: 8px 12px 6px;
     border-radius: 20px;
-    background: rgba(15, 23, 42, 0.54);
+    background: rgba(15, 23, 42, 0.72);
     border: 1px solid rgba(255, 255, 255, 0.16);
     box-shadow:
-        0 18px 40px -10px rgba(2, 6, 23, 0.55),
-        inset 0 1px 0 rgba(255, 255, 255, 0.16);
-    backdrop-filter: blur(22px) saturate(160%);
-    -webkit-backdrop-filter: blur(22px) saturate(160%);
+        0 12px 28px -8px rgba(2, 6, 23, 0.48),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    contain: layout style;
 
     &::-webkit-scrollbar {
         height: 0;
@@ -423,10 +436,10 @@ onBeforeUnmount(() => {
 }
 
 html:not(.dark) .os-dock {
-    background: rgba(255, 255, 255, 0.62);
+    background: rgba(255, 255, 255, 0.78);
     border-color: rgba(15, 23, 42, 0.12);
     box-shadow:
-        0 16px 36px -10px rgba(15, 23, 42, 0.24),
+        0 12px 28px -8px rgba(15, 23, 42, 0.2),
         inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
@@ -531,7 +544,7 @@ html:not(.dark) .os-dock-add-squircle {
     border-radius: 16px;
     border: 1px solid rgba(255, 255, 255, 0.14);
     background: rgba(15, 23, 42, 0.94);
-    backdrop-filter: blur(24px);
+    backdrop-filter: blur(12px);
     box-shadow: 0 22px 48px -12px rgba(2, 6, 23, 0.65);
     color: #f1f5f9;
 }

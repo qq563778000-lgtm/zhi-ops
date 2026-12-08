@@ -7,6 +7,8 @@
             'is-maximized': win.maximized,
             'is-snapped': win.snapState !== 'none',
             'is-interacting': interacting,
+            'is-dragging': dragState.active,
+            'is-resizing': resizeState.active,
         }"
         :style="windowStyle"
         @mousedown="desktopStore.focusWindow(win.id)"
@@ -117,7 +119,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import { RefreshRight, TopRight } from '@element-plus/icons-vue';
 import { DesktopStore, type OSWindow } from '@/store/modules/desktop';
 import { stripOsWindowQuery } from '@/utils/os-bridge';
@@ -138,6 +140,20 @@ const iframeRef = ref<HTMLIFrameElement>();
 const iframeLoading = ref(true);
 const interacting = ref(false);
 
+const dragState = reactive({
+    active: false,
+    dx: 0,
+    dy: 0,
+});
+
+const resizeState = reactive({
+    active: false,
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+});
+
 const windowStyle = computed(() => {
     if (props.win.maximized) {
         return {
@@ -148,12 +164,22 @@ const windowStyle = computed(() => {
             zIndex: props.win.zIndex,
         };
     }
+    if (resizeState.active) {
+        return {
+            left: `${resizeState.x}px`,
+            top: `${resizeState.y}px`,
+            width: `${resizeState.width}px`,
+            height: `${resizeState.height}px`,
+            zIndex: props.win.zIndex,
+        };
+    }
     return {
         left: `${props.win.x}px`,
         top: `${props.win.y}px`,
         width: `${props.win.width}px`,
         height: `${props.win.height}px`,
         zIndex: props.win.zIndex,
+        transform: dragState.active ? `translate3d(${dragState.dx}px, ${dragState.dy}px, 0)` : undefined,
     };
 });
 
@@ -170,6 +196,14 @@ const openInNewTab = () => {
 };
 
 let cleanupFn: (() => void) | null = null;
+let rafId: number | null = null;
+
+const cancelPendingRaf = () => {
+    if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+    }
+};
 
 const setInteracting = (val: boolean) => {
     interacting.value = val;
@@ -183,29 +217,55 @@ const startDrag = (e: MouseEvent) => {
     const startY = e.clientY;
     const origX = props.win.x;
     const origY = props.win.y;
+    const winW = props.win.width;
     let moved = false;
+    let latestClientX = startX;
+    let latestClientY = startY;
 
-    const onMove = (ev: MouseEvent) => {
-        const dx = ev.clientX - startX;
-        const dy = ev.clientY - startY;
-        if (!moved && Math.abs(dx) + Math.abs(dy) > 3) {
-            moved = true;
-            setInteracting(true);
-            if (props.win.snapState !== 'none') {
-                props.win.snapState = 'none';
-            }
-        }
-        if (!moved) return;
+    const applyDrag = () => {
+        rafId = null;
+        const dx = latestClientX - startX;
+        const dy = latestClientY - startY;
         const maxX = Math.max(0, window.innerWidth - 160);
         const maxY = Math.max(36, window.innerHeight - 96);
-        const nextX = Math.min(Math.max(dx + origX, -props.win.width + 160), maxX);
-        const nextY = Math.min(Math.max(dy + origY, 36), maxY);
-        desktopStore.updateWindowBounds(props.win.id, { x: nextX, y: nextY });
+        const clampedX = Math.min(Math.max(dx + origX, -winW + 160), maxX);
+        const clampedY = Math.min(Math.max(dy + origY, 36), maxY);
+        dragState.dx = clampedX - origX;
+        dragState.dy = clampedY - origY;
+    };
+
+    const onMove = (ev: MouseEvent) => {
+        latestClientX = ev.clientX;
+        latestClientY = ev.clientY;
+        const dx = latestClientX - startX;
+        const dy = latestClientY - startY;
+        if (!moved && Math.abs(dx) + Math.abs(dy) > 3) {
+            moved = true;
+            dragState.active = true;
+            setInteracting(true);
+        }
+        if (!moved) return;
+        if (rafId === null) {
+            rafId = requestAnimationFrame(applyDrag);
+        }
     };
 
     const onUp = () => {
         window.removeEventListener('mousemove', onMove);
         window.removeEventListener('mouseup', onUp);
+        cancelPendingRaf();
+        if (moved) {
+            applyDrag();
+            const nextX = origX + dragState.dx;
+            const nextY = origY + dragState.dy;
+            dragState.active = false;
+            dragState.dx = 0;
+            dragState.dy = 0;
+            if (props.win.snapState !== 'none') {
+                props.win.snapState = 'none';
+            }
+            desktopStore.updateWindowBounds(props.win.id, { x: nextX, y: nextY });
+        }
         setInteracting(false);
         cleanupFn = null;
     };
@@ -229,12 +289,21 @@ const startResize = (dir: ResizeDir, e: MouseEvent) => {
         width: props.win.width,
         height: props.win.height,
     };
+    resizeState.x = orig.x;
+    resizeState.y = orig.y;
+    resizeState.width = orig.width;
+    resizeState.height = orig.height;
+    resizeState.active = true;
+
     const minW = 440;
     const minH = 340;
+    let latestClientX = startX;
+    let latestClientY = startY;
 
-    const onMove = (ev: MouseEvent) => {
-        const dx = ev.clientX - startX;
-        const dy = ev.clientY - startY;
+    const applyResize = () => {
+        rafId = null;
+        const dx = latestClientX - startX;
+        const dy = latestClientY - startY;
         let { x, y, width, height } = orig;
 
         if (dir.includes('e')) {
@@ -259,13 +328,33 @@ const startResize = (dir: ResizeDir, e: MouseEvent) => {
                 height = nextH;
             }
         }
+        resizeState.x = x;
+        resizeState.y = y;
+        resizeState.width = width;
+        resizeState.height = height;
+    };
 
-        desktopStore.updateWindowBounds(props.win.id, { x, y, width, height });
+    const onMove = (ev: MouseEvent) => {
+        latestClientX = ev.clientX;
+        latestClientY = ev.clientY;
+        if (rafId === null) {
+            rafId = requestAnimationFrame(applyResize);
+        }
     };
 
     const onUp = () => {
         window.removeEventListener('mousemove', onMove);
         window.removeEventListener('mouseup', onUp);
+        cancelPendingRaf();
+        applyResize();
+        const bounds = {
+            x: resizeState.x,
+            y: resizeState.y,
+            width: resizeState.width,
+            height: resizeState.height,
+        };
+        resizeState.active = false;
+        desktopStore.updateWindowBounds(props.win.id, bounds);
         setInteracting(false);
         cleanupFn = null;
     };
@@ -276,6 +365,7 @@ const startResize = (dir: ResizeDir, e: MouseEvent) => {
 };
 
 onBeforeUnmount(() => {
+    cancelPendingRaf();
     cleanupFn?.();
 });
 </script>
@@ -288,19 +378,16 @@ onBeforeUnmount(() => {
     border-radius: 14px;
     background: var(--os-window-bg, rgba(255, 255, 255, 0.94));
     border: 1px solid var(--os-window-border, rgba(15, 23, 42, 0.12));
-    box-shadow:
-        0 20px 48px -12px rgba(2, 6, 23, 0.34),
-        0 2px 10px rgba(2, 6, 23, 0.12);
+    box-shadow: 0 14px 36px -10px rgba(2, 6, 23, 0.34);
     overflow: hidden;
-    transition:
-        box-shadow 0.2s ease,
-        border-color 0.2s ease;
+    contain: layout style;
+    transition: border-color 0.16s ease;
 
     &.is-active {
         border-color: var(--os-window-active-border, rgba(20, 184, 166, 0.42));
         box-shadow:
-            0 28px 64px -12px rgba(2, 6, 23, 0.48),
-            0 0 0 1px rgba(20, 184, 166, 0.18);
+            0 20px 44px -10px rgba(2, 6, 23, 0.44),
+            0 0 0 1px rgba(20, 184, 166, 0.16);
     }
 
     &.is-maximized {
@@ -312,23 +399,37 @@ onBeforeUnmount(() => {
     &.is-interacting {
         user-select: none;
         transition: none;
+        box-shadow: 0 8px 22px rgba(2, 6, 23, 0.28);
+
+        .os-win-titlebar {
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+        }
+    }
+
+    &.is-dragging {
+        will-change: transform;
+    }
+
+    &.is-resizing {
+        will-change: left, top, width, height;
     }
 }
 
 html.dark .os-window {
-    --os-window-bg: rgba(11, 17, 30, 0.94);
+    --os-window-bg: rgba(11, 17, 30, 0.96);
     --os-window-border: rgba(148, 163, 184, 0.18);
     --os-window-active-border: rgba(45, 212, 191, 0.44);
-    --os-titlebar-bg: rgba(15, 23, 42, 0.88);
+    --os-titlebar-bg: rgba(15, 23, 42, 0.92);
     --os-titlebar-text: #f1f5f9;
     --os-titlebar-muted: #94a3b8;
 }
 
 html:not(.dark) .os-window {
-    --os-window-bg: rgba(255, 255, 255, 0.96);
+    --os-window-bg: rgba(255, 255, 255, 0.97);
     --os-window-border: rgba(15, 23, 42, 0.12);
     --os-window-active-border: rgba(13, 148, 136, 0.42);
-    --os-titlebar-bg: rgba(248, 250, 252, 0.92);
+    --os-titlebar-bg: rgba(248, 250, 252, 0.94);
     --os-titlebar-text: #0f172a;
     --os-titlebar-muted: #64748b;
 }
@@ -342,7 +443,8 @@ html:not(.dark) .os-window {
     padding: 0 12px;
     gap: 10px;
     background: var(--os-titlebar-bg);
-    backdrop-filter: blur(18px);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--os-window-border);
     cursor: grab;
     user-select: none;

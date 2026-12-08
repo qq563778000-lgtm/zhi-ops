@@ -1,9 +1,26 @@
 <template>
     <el-form ref="formRef" :model="form" :rules="rules" label-position="top" v-loading="loading">
         <el-form-item :label="t('aiTools.agents.account')" prop="accountId">
-            <el-select v-model="form.accountId" @change="handleAccountChange">
-                <el-option v-for="item in accountOptions" :key="item.id" :label="item.name" :value="item.id" />
-            </el-select>
+            <div class="account-select-row">
+                <el-select v-model="form.accountId" filterable class="account-select" @change="handleAccountChange">
+                    <el-option v-for="item in accountOptions" :key="item.id" :label="item.name" :value="item.id" />
+                </el-select>
+                <el-button :icon="Refresh" @click="reloadAccounts">{{ t('commons.button.refresh') }}</el-button>
+                <el-button v-permission type="primary" plain :icon="Plus" @click="openAccountCreate">
+                    {{ t('commons.button.add') }}
+                </el-button>
+            </div>
+            <div v-if="selectedAccount" class="account-meta-summary">
+                <el-tag size="small" effect="plain">
+                    {{ selectedAccount.providerName || selectedAccount.provider }}
+                </el-tag>
+                <el-tag v-if="selectedAccount.apiType" size="small" type="info" effect="plain">
+                    {{ selectedAccount.apiType }}
+                </el-tag>
+                <span v-if="selectedAccount.baseUrl" class="account-meta-url" :title="selectedAccount.baseUrl">
+                    {{ selectedAccount.baseUrl }}
+                </span>
+            </div>
         </el-form-item>
         <el-form-item :label="t('aiTools.agents.primaryModel')" prop="model">
             <el-select v-model="form.model" filterable @change="handleModelChange">
@@ -101,18 +118,20 @@
             </el-button>
         </el-form-item>
     </el-form>
+    <AccountForm ref="accountAddRef" @search="handleAccountCreated" />
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import type { FormInstance } from 'element-plus';
-import { ArrowDown, ArrowUp, Delete } from '@element-plus/icons-vue';
+import { ArrowDown, ArrowUp, Delete, Plus, Refresh } from '@element-plus/icons-vue';
 import { useI18n } from 'vue-i18n';
 import { AI } from '@/api/interface/ai';
 import { getAgentModelConfig, pageAgentAccounts, updateAgentModelConfig } from '@/api/modules/ai';
 import { Rules } from '@/global/form-rules';
 import { MsgSuccess } from '@/utils/message';
 import { useGlobalStore } from '@/composables/useGlobalStore';
+import AccountForm from '@/views/ai/model/account-form/index.vue';
 
 const emit = defineEmits(['updated']);
 const { t } = useI18n();
@@ -120,6 +139,8 @@ const { t } = useI18n();
 const loading = ref(false);
 const saving = ref(false);
 const formRef = ref<FormInstance>();
+const accountAddRef = ref<InstanceType<typeof AccountForm>>();
+const previousAccountIds = ref<number[]>([]);
 const { isIntl } = useGlobalStore();
 const blockedProviders = new Set(['ark-coding-plan', 'bailian-coding-plan']);
 
@@ -241,29 +262,70 @@ const removeFallback = (index: number) => {
     form.fallbacks = form.fallbacks.filter((_, current) => current !== index);
 };
 
+const fetchAccounts = async () => {
+    const accountsRes = await pageAgentAccounts({
+        page: 1,
+        pageSize: 200,
+        provider: '',
+        textOnly: true,
+        name: '',
+    });
+    const items = accountsRes.data.items || [];
+    accountOptions.value = isIntl.value
+        ? items.filter(
+              (item) =>
+                  !blockedProviders.has(item.provider) &&
+                  !(['bailian', 'ark'].includes(item.provider) && item.accountType === 'codingPlan'),
+          )
+        : items;
+};
+
+const reloadAccounts = async () => {
+    loading.value = true;
+    try {
+        const previousAccountId = form.accountId;
+        const previousModel = form.model;
+        await fetchAccounts();
+        if (accountOptions.value.length === 0) {
+            form.accountId = undefined as unknown as number;
+            form.model = '';
+            form.fallbacks = [];
+            modelOptions.value = [];
+            metadataRows.value = [];
+            return;
+        }
+        const matched = accountOptions.value.find((item) => item.id === previousAccountId) || accountOptions.value[0];
+        form.accountId = matched.id;
+        setModelOptionsByAccount(matched.id);
+        ensureSelectedModel(previousModel);
+        syncFallbacks();
+        syncMetadata();
+    } finally {
+        loading.value = false;
+    }
+};
+
+const openAccountCreate = () => {
+    previousAccountIds.value = accountOptions.value.map((item) => item.id);
+    accountAddRef.value?.open({ provider: selectedAccount.value?.provider || 'custom' });
+};
+
+const handleAccountCreated = async () => {
+    const existingIds = new Set(previousAccountIds.value);
+    await fetchAccounts();
+    const createdAccount = accountOptions.value.find((item) => !existingIds.has(item.id));
+    if (createdAccount) {
+        form.accountId = createdAccount.id;
+        handleAccountChange();
+    }
+};
+
 const load = async (params: AgentModelLoadParams) => {
     loading.value = true;
     try {
         agentId.value = params.agentId;
         agentType.value = params.agentType;
-        const [accountsRes, configRes] = await Promise.all([
-            pageAgentAccounts({
-                page: 1,
-                pageSize: 200,
-                provider: '',
-                textOnly: true,
-                name: '',
-            }),
-            getAgentModelConfig({ agentId: params.agentId }),
-        ]);
-        const items = accountsRes.data.items || [];
-        accountOptions.value = isIntl.value
-            ? items.filter(
-                  (item) =>
-                      !blockedProviders.has(item.provider) &&
-                      !(['bailian', 'ark'].includes(item.provider) && item.accountType === 'codingPlan'),
-              )
-            : items;
+        const [, configRes] = await Promise.all([fetchAccounts(), getAgentModelConfig({ agentId: params.agentId })]);
         if (accountOptions.value.length === 0) {
             form.accountId = undefined as unknown as number;
             form.model = '';
@@ -319,6 +381,35 @@ defineExpose({
 </script>
 
 <style scoped lang="scss">
+.account-select-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+.account-select {
+    flex: 1;
+    min-width: 0;
+}
+
+.account-meta-summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+}
+
+.account-meta-url {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .fallback-editor {
     width: 100%;
 }

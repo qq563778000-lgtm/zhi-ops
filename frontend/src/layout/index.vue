@@ -319,18 +319,36 @@ const onEmbeddedKeydown = (e: KeyboardEvent) => {
     }
 };
 
+let mqList: MediaQueryList | null = null;
+const onColorSchemeChange = () => {
+    switchTheme();
+};
+
 onBeforeUnmount(() => {
-    clearInterval(cacheCleanupTimer);
+    if (cacheCleanupTimer !== undefined) {
+        clearInterval(cacheCleanupTimer);
+        cacheCleanupTimer = undefined;
+    }
     clearInterval(Number(timer));
     timer = null;
     if (isEmbeddedWindow.value) {
         window.removeEventListener('message', onEmbeddedMessage);
         window.removeEventListener('keydown', onEmbeddedKeydown);
     }
+    if (mqList) {
+        if (mqList.removeEventListener) {
+            mqList.removeEventListener('change', onColorSchemeChange);
+        } else if (mqList.removeListener) {
+            mqList.removeListener(onColorSchemeChange);
+        }
+        mqList = null;
+    }
 });
 
 onMounted(() => {
-    cacheCleanupTimer = setInterval(() => prunePanelCache(), 300000);
+    if (!isEmbeddedWindow.value) {
+        cacheCleanupTimer = setInterval(() => prunePanelCache(), 300000);
+    }
     if (!isEmbeddedWindow.value && !isDesktopMode.value && openMenuTabs.value && !tabsStore.activeTabPath) {
         handleMenuClick('/');
     }
@@ -344,15 +362,11 @@ onMounted(() => {
         window.addEventListener('keydown', onEmbeddedKeydown);
     }
 
-    const mqList = window.matchMedia('(prefers-color-scheme: dark)');
+    mqList = window.matchMedia('(prefers-color-scheme: dark)');
     if (mqList.addEventListener) {
-        mqList.addEventListener('change', () => {
-            switchTheme();
-        });
+        mqList.addEventListener('change', onColorSchemeChange);
     } else if (mqList.addListener) {
-        mqList.addListener(() => {
-            switchTheme();
-        });
+        mqList.addListener(onColorSchemeChange);
     }
 });
 </script>

@@ -187,7 +187,8 @@ const discover = async () => {
         const previousVerify = models.value[verifyIndex.value]?.id;
         const nextModels = data.map((item) => ({ recordId: 0, id: item.id, name: item.name || item.id }));
         models.value = nextModels;
-        verifyIndex.value = nextModels.findIndex((item) => item.id === previousVerify);
+        const matchedIndex = nextModels.findIndex((item) => item.id === previousVerify);
+        verifyIndex.value = matchedIndex >= 0 ? matchedIndex : props.validateAvailability ? 0 : -1;
     } catch {
         if (version === requestVersion) discoveryError.value = i18n.global.t('aiTools.model.poolFetchFailed');
     } finally {

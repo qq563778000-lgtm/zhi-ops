@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -31,7 +30,7 @@ func (a AgentService) ChatAccount(ctx context.Context, input dto.ModelChat) (*ht
 	}
 	var selected *dto.AgentAccountModel
 	for i := range models {
-		if models[i].ID == input.Model {
+		if sameProviderModelID(account.Provider, models[i].ID, input.Model) {
 			selected = &models[i]
 			break
 		}
@@ -47,7 +46,8 @@ func (a AgentService) ChatAccount(ctx context.Context, input dto.ModelChat) (*ht
 	if err != nil {
 		return nil, aihttp.SafeError(err, request.URL.String(), account.APIKey)
 	}
-	if response.StatusCode != http.StatusOK || !strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") {
+	contentType := strings.ToLower(strings.TrimSpace(response.Header.Get("Content-Type")))
+	if response.StatusCode != http.StatusOK || !strings.HasPrefix(contentType, "text/event-stream") {
 		defer response.Body.Close()
 		body, err := aihttp.ReadResponseBody(response.Body)
 		if err != nil {
@@ -66,12 +66,12 @@ func buildModelChatRequest(ctx context.Context, account *model.AgentAccount, sel
 	if apiType == "" {
 		apiType = provider.DefaultAPIType(account.Provider)
 	}
-	baseURL := strings.TrimRight(account.BaseURL, "/")
-	endpoint := baseURL + "/chat/completions"
+	endpoint := provider.BuildTextStreamRequestURL(apiType, account.BaseURL, selected.ID)
 	body := map[string]interface{}{"model": selected.ID, "messages": messages, "stream": true}
 	headers := map[string]string{}
-	if account.APIKey != "" {
-		headers["Authorization"] = "Bearer " + account.APIKey
+	trimmedKey := strings.TrimSpace(account.APIKey)
+	if trimmedKey != "" {
+		headers["Authorization"] = "Bearer " + trimmedKey
 	}
 	switch apiType {
 	case "openai-completions":
@@ -79,24 +79,23 @@ func buildModelChatRequest(ctx context.Context, account *model.AgentAccount, sel
 			body["reasoning_effort"] = "max"
 		}
 	case "openai-responses":
-		endpoint = baseURL + "/responses"
 		delete(body, "messages")
 		body["input"] = messages
 		body["store"] = false
 	case "anthropic-messages":
-		endpoint = baseURL + "/v1/messages"
 		body["max_tokens"] = 4096
 		headers["anthropic-version"] = "2023-06-01"
 		if account.AuthMode != provider.AuthModeBearer {
 			delete(headers, "Authorization")
-			headers["x-api-key"] = account.APIKey
+			if trimmedKey != "" {
+				headers["x-api-key"] = trimmedKey
+			}
 		}
 		if account.Provider == "minimax" && selected.ID == "MiniMax-M3.1-Flash" {
 			body["thinking"] = map[string]string{"type": "adaptive"}
 			body["output_config"] = map[string]string{"effort": "max"}
 		}
 	case "gemini-generate-content":
-		endpoint = baseURL + "/v1beta/models/" + url.PathEscape(selected.ID) + ":streamGenerateContent?alt=sse"
 		contents := make([]map[string]interface{}, 0, len(messages))
 		for _, message := range messages {
 			role := message.Role
@@ -107,7 +106,9 @@ func buildModelChatRequest(ctx context.Context, account *model.AgentAccount, sel
 		}
 		body = map[string]interface{}{"contents": contents}
 		delete(headers, "Authorization")
-		headers["x-goog-api-key"] = account.APIKey
+		if trimmedKey != "" {
+			headers["x-goog-api-key"] = trimmedKey
+		}
 	default:
 		return nil, fmt.Errorf("unsupported chat protocol: %s", apiType)
 	}

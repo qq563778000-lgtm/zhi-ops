@@ -24,10 +24,18 @@ export default () => {
         }
     };
 
+    let resizeRafId: number | null = null;
+
     const _resizeHandler = () => {
-        if (!document.hidden) {
-            _syncLayout();
+        if (document.hidden || resizeRafId !== null) {
+            return;
         }
+        resizeRafId = requestAnimationFrame(() => {
+            resizeRafId = null;
+            if (!document.hidden) {
+                _syncLayout();
+            }
+        });
     };
 
     watch(
@@ -48,6 +56,10 @@ export default () => {
     });
 
     onBeforeUnmount(() => {
+        if (resizeRafId !== null) {
+            cancelAnimationFrame(resizeRafId);
+            resizeRafId = null;
+        }
         window.removeEventListener('resize', _resizeHandler);
     });
 };

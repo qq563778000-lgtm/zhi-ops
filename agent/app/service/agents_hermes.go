@@ -406,7 +406,7 @@ func normalizeHermesTimezone(timezone string) string {
 }
 
 func resolveHermesProvider(provider, apiType string) string {
-	if apiType == "anthropic-messages" && (provider == "deepseek" || provider == "bailian" || provider == "bailian-coding-plan" || provider == "ark" || provider == "ark-coding-plan" || provider == "xiaomi") {
+	if apiType == "anthropic-messages" && (provider == "custom" || provider == "vllm" || provider == "ollama" || provider == "deepseek" || provider == "bailian" || provider == "bailian-coding-plan" || provider == "ark" || provider == "ark-coding-plan" || provider == "xiaomi") {
 		return "anthropic"
 	}
 	switch provider {
@@ -519,11 +519,6 @@ func resolveHermesEnvEntries(account *model.AgentAccount) []hermesEnvEntry {
 	case "openai":
 		appendEntry("OPENAI_API_KEY", apiKey)
 		appendEntry("OPENAI_BASE_URL", baseURL)
-	case "custom", "vllm":
-		if account.APIType == "openai-completions" || account.APIType == "openai-responses" {
-			appendEntry("OPENAI_API_KEY", apiKey)
-			appendEntry("OPENAI_BASE_URL", baseURL)
-		}
 	default:
 		if envKey := providercatalog.EnvKey(account.Provider); envKey != "" {
 			appendEntry(envKey, apiKey)

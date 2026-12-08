@@ -526,13 +526,10 @@ html:not(.dark) .os-wallpaper-vignette {
     justify-content: space-between;
     gap: 24px;
     overflow: hidden;
-    transition:
-        opacity 0.18s ease,
-        filter 0.18s ease;
+    transition: opacity 0.15s ease;
 
     &.is-dimmed {
-        opacity: 0.12;
-        filter: blur(8px);
+        opacity: 0.1;
         pointer-events: none;
     }
 }

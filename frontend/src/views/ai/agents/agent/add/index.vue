@@ -630,17 +630,26 @@ const openDrawer = async (agentType?: AI.AgentType) => {
     await handleAgentTypeChange();
 };
 
+const previousAccountIds = ref<number[]>([]);
+
 const openAccountCreate = () => {
     if (!showModelConfig.value) {
         return;
     }
+    previousAccountIds.value = accountOptions.value.map((item) => item.id);
     if (accountAddRef.value?.open) {
         accountAddRef.value.open({ provider: form.provider });
     }
 };
 
 const handleAccountCreated = async () => {
+    const existingIds = new Set(previousAccountIds.value);
     await loadAccounts();
+    const createdAccount = accountOptions.value.find((item) => !existingIds.has(item.id));
+    if (createdAccount) {
+        form.accountId = createdAccount.id;
+        handleAccountChange();
+    }
 };
 
 watch(

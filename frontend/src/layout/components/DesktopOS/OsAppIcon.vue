@@ -5,6 +5,8 @@
             :src="remoteIcon"
             class="os-squircle-img"
             alt=""
+            loading="lazy"
+            decoding="async"
             @error="imgFailed = true"
         />
         <svg
@@ -280,9 +282,8 @@ const customStyle = computed(() => {
     overflow: hidden;
     flex-shrink: 0;
     box-shadow:
-        0 8px 18px -4px rgba(2, 6, 23, 0.45),
-        inset 0 1px 0 rgba(255, 255, 255, 0.34),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+        0 6px 14px -4px rgba(2, 6, 23, 0.4),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28);
     background: linear-gradient(145deg, #14b8a6 0%, #0f766e 100%);
 
     &.is-xs {
@@ -333,7 +334,7 @@ const customStyle = computed(() => {
         content: '';
         position: absolute;
         inset: 0;
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, transparent 48%);
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, transparent 48%);
         pointer-events: none;
     }
 }
@@ -350,7 +351,6 @@ const customStyle = computed(() => {
 .os-squircle-svg {
     position: relative;
     z-index: 1;
-    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.22));
 }
 
 .theme-ecosystem {
@@ -426,8 +426,7 @@ const customStyle = computed(() => {
     background: linear-gradient(145deg, #0ea5e9 0%, #0369a1 100%);
 }
 .theme-launchpad {
-    background: linear-gradient(145deg, rgba(255, 255, 255, 0.24) 0%, rgba(148, 163, 184, 0.14) 100%);
-    backdrop-filter: blur(12px);
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.34) 0%, rgba(148, 163, 184, 0.2) 100%);
 }
 .theme-desktop {
     background: linear-gradient(145deg, #0d9488 0%, #115e59 100%);

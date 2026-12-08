@@ -206,7 +206,9 @@ const router = useRouter();
 const { isMobile } = useGlobalStore();
 const providerName = computed(() => getAgentProviderDisplayName(props.account.provider, props.account.providerName));
 const authMode = computed(() => {
-    if (props.account.provider === 'gemini') return 'x-goog-api-key';
+    if (props.account.apiType === 'gemini-generate-content' || (props.account.provider === 'gemini' && !props.account.apiType)) {
+        return 'x-goog-api-key';
+    }
     if (props.account.apiType === 'anthropic-messages') {
         return props.account.authMode === 'bearer' ? 'Bearer Token' : props.account.authMode || 'x-api-key';
     }

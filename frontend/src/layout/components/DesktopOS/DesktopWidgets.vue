@@ -196,7 +196,8 @@ const netDownKB = ref(0);
 let lastNetSent = 0;
 let lastNetRecv = 0;
 let lastNetTs = 0;
-let pollTimer: ReturnType<typeof setInterval> | undefined;
+let pollTimer: ReturnType<typeof setTimeout> | undefined;
+let unmounted = false;
 
 const cpuPercent = computed(() => clampPct(currentInfo.value?.cpuUsedPercent));
 const memPercent = computed(() => clampPct(currentInfo.value?.memoryUsedPercent));
@@ -256,25 +257,71 @@ const fetchCurrent = async () => {
     } catch {}
 };
 
+const isPollingPaused = () => document.hidden || desktopStore.locked;
+
+const getPollDelay = () => (desktopStore.hasMaximizedWindow || desktopStore.launchpadOpen ? 15000 : 5000);
+
+const clearPollTimer = () => {
+    if (pollTimer !== undefined) {
+        clearTimeout(pollTimer);
+        pollTimer = undefined;
+    }
+};
+
+const scheduleNextPoll = () => {
+    clearPollTimer();
+    if (unmounted || isPollingPaused()) return;
+    pollTimer = setTimeout(async () => {
+        await fetchCurrent();
+        scheduleNextPoll();
+    }, getPollDelay());
+};
+
+const onVisibilityChange = () => {
+    if (isPollingPaused()) {
+        clearPollTimer();
+        return;
+    }
+    fetchCurrent().finally(scheduleNextPoll);
+};
+
 const refreshAll = async () => {
     await fetchBase();
+    scheduleNextPoll();
 };
 
 watch(currentNode, () => {
     refreshAll();
 });
 
+watch(
+    () => [desktopStore.locked, desktopStore.hasMaximizedWindow, desktopStore.launchpadOpen] as const,
+    ([locked, maximized, launchpadOpen], [prevLocked, prevMaximized, prevLaunchpad]) => {
+        if (locked) {
+            clearPollTimer();
+            return;
+        }
+        if (prevLocked || (prevMaximized && !maximized) || (prevLaunchpad && !launchpadOpen)) {
+            fetchCurrent().finally(scheduleNextPoll);
+            return;
+        }
+        scheduleNextPoll();
+    },
+);
+
 defineExpose({
     refresh: refreshAll,
 });
 
 onMounted(() => {
-    fetchBase();
-    pollTimer = setInterval(fetchCurrent, 3500);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    fetchBase().finally(scheduleNextPoll);
 });
 
 onBeforeUnmount(() => {
-    clearInterval(pollTimer);
+    unmounted = true;
+    clearPollTimer();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
 });
 </script>
 
@@ -297,13 +344,14 @@ onBeforeUnmount(() => {
 .os-widget-card {
     border-radius: 16px;
     padding: 14px 15px;
-    background: rgba(10, 16, 29, 0.56);
+    background: rgba(10, 16, 29, 0.72);
     border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow:
-        0 12px 28px -10px rgba(2, 6, 23, 0.45),
+        0 10px 24px -10px rgba(2, 6, 23, 0.42),
         inset 0 1px 0 rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(22px) saturate(150%);
-    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    contain: layout style paint;
     color: #f1f5f9;
     transition:
         border-color 0.16s ease,
@@ -320,10 +368,10 @@ onBeforeUnmount(() => {
 }
 
 html:not(.dark) .os-widget-card {
-    background: rgba(255, 255, 255, 0.72);
+    background: rgba(255, 255, 255, 0.84);
     border-color: rgba(15, 23, 42, 0.1);
     box-shadow:
-        0 12px 28px -10px rgba(15, 23, 42, 0.16),
+        0 10px 24px -10px rgba(15, 23, 42, 0.15),
         inset 0 1px 0 rgba(255, 255, 255, 0.85);
     color: #0f172a;
 }

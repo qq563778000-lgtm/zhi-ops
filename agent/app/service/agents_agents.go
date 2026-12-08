@@ -9,6 +9,8 @@ import (
 
 	"github.com/qq563778000-lgtm/zhi-ops/agent/app/dto"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/app/dto/request"
+	providercatalog "github.com/qq563778000-lgtm/zhi-ops/agent/app/provider"
+	"github.com/qq563778000-lgtm/zhi-ops/agent/app/repo"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/buserr"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/constant"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/global"
@@ -18,7 +20,7 @@ import (
 var agentMarkdownFileNames = []string{"AGENTS.md", "SOUL.md", "USER.md", "IDENTITY.md", "TOOLS.md", "HEARTBEAT.md", "BOOT.md", "BOOTSTRAP.md"}
 
 func (a AgentService) CreateRole(req dto.AgentRoleCreateReq) (*dto.AgentRoleCreateResp, error) {
-	_, install, err := a.loadAgentAndInstall(req.AgentID)
+	agent, install, err := a.loadAgentAndInstall(req.AgentID)
 	if err != nil {
 		return nil, err
 	}
@@ -27,8 +29,18 @@ func (a AgentService) CreateRole(req dto.AgentRoleCreateReq) (*dto.AgentRoleCrea
 	workspace := "/home/node/.openclaw/workspace-agent_" + req.Name
 	agentDir := "/home/node/.openclaw/agents/" + req.Name
 	args = append(args, "--workspace", workspace)
-	if model := strings.TrimSpace(req.Model); model != "" {
-		args = append(args, "--model", model)
+	if modelRef := strings.TrimSpace(req.Model); modelRef != "" {
+		resolvedModel := modelRef
+		providerName, apiType, authMode, baseURL, apiKey := agent.Provider, agent.APIType, "", agent.BaseURL, agent.APIKey
+		if agent.AccountID != 0 {
+			if account, accErr := agentAccountRepo.GetFirst(repo.WithByID(agent.AccountID)); accErr == nil && account != nil {
+				providerName, apiType, authMode, baseURL, apiKey = account.Provider, account.APIType, account.AuthMode, account.BaseURL, account.APIKey
+			}
+		}
+		if patch, patchErr := providercatalog.BuildOpenClawProviderPatch(providerName, modelRef, apiType, authMode, baseURL, apiKey); patchErr == nil && patch != nil && patch.PrimaryModel != "" {
+			resolvedModel = patch.PrimaryModel
+		}
+		args = append(args, "--model", resolvedModel)
 	}
 	for _, binding := range req.Bindings {
 		channel := binding.Channel

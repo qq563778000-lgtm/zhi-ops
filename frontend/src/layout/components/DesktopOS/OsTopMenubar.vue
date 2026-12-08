@@ -609,16 +609,17 @@ onBeforeUnmount(() => {
     justify-content: space-between;
     gap: 12px;
     padding: 0 12px;
-    background: rgba(9, 14, 26, 0.56);
+    background: rgba(9, 14, 26, 0.74);
     border-bottom: 1px solid rgba(255, 255, 255, 0.11);
-    backdrop-filter: blur(20px) saturate(160%);
-    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    contain: layout style;
     color: #f1f5f9;
     user-select: none;
 }
 
 html:not(.dark) .os-menubar {
-    background: rgba(248, 250, 252, 0.72);
+    background: rgba(248, 250, 252, 0.84);
     border-bottom-color: rgba(15, 23, 42, 0.08);
     color: #0f172a;
 }

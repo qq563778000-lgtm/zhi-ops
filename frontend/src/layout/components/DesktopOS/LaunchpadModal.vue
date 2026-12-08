@@ -50,7 +50,11 @@
 
                     <div v-else class="os-launchpad-grid">
                         <div v-for="app in filteredApps" :key="app.id" class="os-lp-card" @click="launch(app)">
-                            <div class="os-lp-badges" @click.stop>
+                            <div
+                                class="os-lp-badges"
+                                :class="{ 'has-active-badge': isPinned(app.id) || isOnDesktop(app.id) }"
+                                @click.stop
+                            >
                                 <el-tooltip
                                     :content="isOnDesktop(app.id) ? $t('os.removeFromDesktop') : $t('os.showOnDesktop')"
                                     placement="top"
@@ -130,8 +134,10 @@ const filteredApps = computed(() => {
     });
 });
 
-const isPinned = (appId: string) => desktopStore.pinnedAppIds.includes(appId);
-const isOnDesktop = (appId: string) => desktopStore.isOnDesktop(appId);
+const pinnedIdSet = computed(() => new Set(desktopStore.pinnedAppIds));
+const desktopIdSet = computed(() => new Set(desktopStore.desktopApps.map((item) => item.id)));
+const isPinned = (appId: string) => pinnedIdSet.value.has(appId);
+const isOnDesktop = (appId: string) => desktopIdSet.value.has(appId);
 
 const toggleDesktop = (appId: string) => {
     const currently = isOnDesktop(appId);
@@ -178,9 +184,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     display: flex;
     justify-content: center;
     padding: 58px 24px 104px;
-    background: rgba(5, 9, 18, 0.88);
-    backdrop-filter: blur(36px) saturate(150%);
-    -webkit-backdrop-filter: blur(36px) saturate(150%);
+    background: rgba(5, 9, 18, 0.91);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     overflow-y: auto;
 }
 
@@ -221,7 +227,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     background: rgba(255, 255, 255, 0.12);
     border: 1px solid rgba(255, 255, 255, 0.2);
     color: #f8fafc;
-    box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.42);
 
     input {
         flex: 1;
@@ -251,7 +257,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.16s ease;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease,
+        color 0.15s ease;
 
     &:hover {
         background: rgba(20, 184, 166, 0.34);
@@ -284,7 +293,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     color: rgba(226, 232, 240, 0.82);
     font-size: 12.5px;
     cursor: pointer;
-    transition: all 0.16s ease;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease,
+        color 0.15s ease;
 
     &:hover {
         background: rgba(255, 255, 255, 0.14);
@@ -314,10 +326,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     border-radius: 16px;
     border: 1px solid transparent;
     cursor: pointer;
+    contain: layout style;
     transition:
-        background-color 0.16s ease,
-        border-color 0.16s ease,
-        transform 0.16s ease;
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        transform 0.14s ease;
 
     &:hover {
         background: rgba(255, 255, 255, 0.1);
@@ -340,8 +353,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     opacity: 0;
     transition: opacity 0.14s ease;
 
-    &:has(.is-pinned),
-    &:has(.is-on-desktop) {
+    &.has-active-badge {
         opacity: 1;
     }
 }
@@ -358,7 +370,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition:
+        color 0.14s ease,
+        background-color 0.14s ease;
 
     &:hover {
         color: #ffffff;
@@ -409,7 +423,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     color: rgba(226, 232, 240, 0.82);
     font-size: 12px;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease;
 
     &:hover {
         background: rgba(255, 255, 255, 0.16);
@@ -419,14 +435,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 
 .os-launchpad-fade-enter-active,
 .os-launchpad-fade-leave-active {
-    transition:
-        opacity 0.18s ease,
-        transform 0.18s ease;
+    transition: opacity 0.14s ease;
 }
 
 .os-launchpad-fade-enter-from,
 .os-launchpad-fade-leave-to {
     opacity: 0;
-    transform: scale(1.02);
 }
 </style>

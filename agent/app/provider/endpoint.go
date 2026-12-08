@@ -6,6 +6,14 @@ import (
 )
 
 func BuildTextRequestURL(apiType, baseURL, model string) string {
+	return buildTextRequestURL(apiType, baseURL, model, false)
+}
+
+func BuildTextStreamRequestURL(apiType, baseURL, model string) string {
+	return buildTextRequestURL(apiType, baseURL, model, true)
+}
+
+func buildTextRequestURL(apiType, baseURL, model string, stream bool) string {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	parsed, err := url.Parse(baseURL)
 	if err != nil {
@@ -21,14 +29,30 @@ func BuildTextRequestURL(apiType, baseURL, model string) string {
 	case "anthropic-messages":
 		endpoint = "/messages"
 	case "gemini-generate-content":
-		if strings.Contains(path, "/models/") && strings.HasSuffix(path, ":generateContent") {
+		action := ":generateContent"
+		if stream {
+			action = ":streamGenerateContent"
+		}
+		if strings.Contains(path, "/models/") && (strings.HasSuffix(path, ":generateContent") || strings.HasSuffix(path, ":streamGenerateContent")) {
+			if stream {
+				query := parsed.Query()
+				if query.Get("alt") == "" {
+					query.Set("alt", "sse")
+					parsed.RawQuery = query.Encode()
+				}
+			}
 			return parsed.String()
 		}
 		if !strings.HasSuffix(path, "/v1beta") {
 			path += "/v1beta"
 		}
-		parsed.Path = path + "/models/" + strings.TrimSpace(model) + ":generateContent"
+		parsed.Path = path + "/models/" + url.PathEscape(strings.TrimSpace(model)) + action
 		parsed.RawPath = ""
+		if stream {
+			query := parsed.Query()
+			query.Set("alt", "sse")
+			parsed.RawQuery = query.Encode()
+		}
 		return parsed.String()
 	default:
 		return baseURL

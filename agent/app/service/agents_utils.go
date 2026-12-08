@@ -115,6 +115,9 @@ func ensureContainerRunning(containerName string) error {
 
 func resolveAgentAccountInput(provider, apiType, authMode, apiKey, baseURL, modelID string, validateAvailability, allowEmptyModel bool, accountType ...string) (resolvedAgentAccountInput, error) {
 	resolvedAPIKey := strings.TrimSpace(apiKey)
+	if resolvedAPIKey == "" && !providercatalog.AllowsOptionalAPIKey(provider) && !allowEmptyModel {
+		return resolvedAgentAccountInput{}, buserr.WithDetail("ErrInvalidParams", "api key is required", nil)
+	}
 	resolvedAPIType := strings.TrimSpace(apiType)
 	resolvedAuthMode, err := providercatalog.ResolveAuthMode(provider, resolvedAPIType, authMode, accountType...)
 	if err != nil {

@@ -120,7 +120,17 @@ func DiscoverProtocolModels(provider string, config APIConfig, baseURL, apiKey, 
 		endpoint = root.String() + "/v1beta/models?pageSize=100"
 		authMode = "x-goog-api-key"
 	case "DiscoveryAnthropicModels":
-		endpoint = strings.TrimRight(baseURL, "/") + "/v1/models?limit=100"
+		anthropicURL, parseErr := url.Parse(buildModelDiscoveryURL(baseURL))
+		if parseErr == nil {
+			q := anthropicURL.Query()
+			if q.Get("limit") == "" {
+				q.Set("limit", "100")
+				anthropicURL.RawQuery = q.Encode()
+			}
+			endpoint = anthropicURL.String()
+		} else {
+			endpoint = strings.TrimRight(baseURL, "/") + "/v1/models?limit=100"
+		}
 	case "DiscoveryOllamaModels":
 		endpoint = strings.TrimSuffix(strings.TrimRight(baseURL, "/"), "/v1") + "/api/tags"
 	case "DiscoveryDashScopeModels":
@@ -149,34 +159,26 @@ func DiscoverProtocolModels(provider string, config APIConfig, baseURL, apiKey, 
 	seenPages := map[string]bool{}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultVerifyTimeout)
 	defer cancel()
+	client := aihttp.NewClient(defaultVerifyTimeout)
 	for page := 0; page < 50; page++ {
 		if seenPages[endpoint] {
 			return nil, aihttp.ErrResponse
 		}
 		seenPages[endpoint] = true
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		response, body, err := doDiscoveryRequest(ctx, client, endpoint, apiKey, authMode)
 		if err != nil {
-			return nil, aihttp.ErrTarget
+			return nil, err
 		}
-		if apiKey != "" {
-			switch authMode {
-			case "x-api-key":
-				req.Header.Set("x-api-key", apiKey)
-			case "x-goog-api-key":
-				req.Header.Set("x-goog-api-key", apiKey)
-			default:
-				req.Header.Set("Authorization", "Bearer "+apiKey)
+		if page == 0 && (response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden) &&
+			(provider == "custom" || provider == "vllm") && strings.TrimSpace(apiKey) != "" {
+			if altAuthMode := alternateDiscoveryAuthMode(authMode); altAuthMode != "" {
+				altResp, altBody, altErr := doDiscoveryRequest(ctx, client, endpoint, apiKey, altAuthMode)
+				if altErr == nil && altResp.StatusCode == http.StatusOK {
+					authMode = altAuthMode
+					response = altResp
+					body = altBody
+				}
 			}
-		}
-		req.Header.Set("anthropic-version", "2023-06-01")
-		response, err := aihttp.NewClient(defaultVerifyTimeout).Do(req)
-		if err != nil {
-			return nil, aihttp.SafeError(err, endpoint, apiKey)
-		}
-		body, readErr := aihttp.ReadResponseBody(response.Body)
-		response.Body.Close()
-		if readErr != nil {
-			return nil, readErr
 		}
 		if response.StatusCode != http.StatusOK {
 			return nil, aihttp.HTTPError(response.StatusCode, body, endpoint, apiKey)
@@ -254,4 +256,43 @@ func DiscoverProtocolModels(provider string, config APIConfig, baseURL, apiKey, 
 		endpoint = next.String()
 	}
 	return nil, fmt.Errorf("model discovery exceeded the page limit")
+}
+
+func alternateDiscoveryAuthMode(authMode string) string {
+	switch authMode {
+	case AuthModeXAPIKey:
+		return AuthModeBearer
+	case AuthModeBearer, "":
+		return AuthModeXAPIKey
+	default:
+		return ""
+	}
+}
+
+func doDiscoveryRequest(ctx context.Context, client *http.Client, endpoint, apiKey, authMode string) (*http.Response, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, nil, aihttp.ErrTarget
+	}
+	if strings.TrimSpace(apiKey) != "" {
+		switch authMode {
+		case AuthModeXAPIKey:
+			req.Header.Set("x-api-key", apiKey)
+		case AuthModeXGoogAPIKey:
+			req.Header.Set("x-goog-api-key", apiKey)
+		default:
+			req.Header.Set("Authorization", "Bearer "+apiKey)
+		}
+	}
+	req.Header.Set("anthropic-version", "2023-06-01")
+	response, err := client.Do(req)
+	if err != nil {
+		return nil, nil, aihttp.SafeError(err, endpoint, apiKey)
+	}
+	body, readErr := aihttp.ReadResponseBody(response.Body)
+	response.Body.Close()
+	if readErr != nil {
+		return nil, nil, readErr
+	}
+	return response, body, nil
 }

@@ -348,7 +348,7 @@ type AgentAccountCreateReq struct {
 	AccountType          string              `json:"accountType"`
 	Provider             string              `json:"provider" validate:"required"`
 	Name                 string              `json:"name" validate:"required"`
-	APIKey               string              `json:"apiKey" validate:"required"`
+	APIKey               string              `json:"apiKey"`
 	RememberAPIKey       bool                `json:"rememberApiKey"`
 	BaseURL              string              `json:"baseURL"`
 	Models               []AgentAccountModel `json:"models"`
@@ -363,7 +363,7 @@ type AgentAccountUpdateReq struct {
 	AccountType          string              `json:"accountType"`
 	ID                   uint                `json:"id" validate:"required"`
 	Name                 string              `json:"name" validate:"required"`
-	APIKey               string              `json:"apiKey" validate:"required"`
+	APIKey               string              `json:"apiKey"`
 	RememberAPIKey       bool                `json:"rememberApiKey"`
 	BaseURL              string              `json:"baseURL"`
 	APIType              string              `json:"apiType" validate:"required"`
@@ -378,7 +378,7 @@ type AgentAccountUpdateReq struct {
 type AgentAccountVerifyReq struct {
 	ID       uint   `json:"id"`
 	Provider string `json:"provider" validate:"required_without=ID"`
-	APIKey   string `json:"apiKey" validate:"required_without=ID"`
+	APIKey   string `json:"apiKey"`
 	BaseURL  string `json:"baseURL"`
 	APIType  string `json:"apiType" validate:"required_without=ID"`
 	AuthMode string `json:"authMode"`

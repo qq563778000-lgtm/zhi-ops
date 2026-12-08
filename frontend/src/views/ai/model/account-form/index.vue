@@ -404,13 +404,14 @@ const baseURLAPITypeMismatchTip = computed(() => {
     return i18n.global.t('aiTools.agents.apiTypeBaseURLMismatch', [detectedAPIType, form.apiType, expected.example]);
 });
 
-const rules = reactive({
+const optionalAPIKeyProviders = new Set(['custom', 'vllm', 'ollama', 'llmman']);
+const rules = computed(() => ({
     provider: [Rules.requiredSelect],
     name: [Rules.requiredInput],
-    apiKey: [Rules.requiredInput],
+    apiKey: optionalAPIKeyProviders.has(form.provider) ? [] : [Rules.requiredInput],
     baseURL: [Rules.requiredInput],
     apiType: [Rules.requiredSelect],
-});
+}));
 
 const buildInitialModel = (): AI.AgentAccountModel => ({
     recordId: 0,
@@ -579,7 +580,7 @@ const openDrawer = async (params?: OpenParams) => {
         form.verifyModel = params.verifyModel || editModels.value[0]?.id || '';
         manualVerifyIndex.value = manualModels.value.findIndex((item) => item.id === form.verifyModel);
         form.remark = params.remark || '';
-        form.syncAgents = false;
+        form.syncAgents = true;
         return;
     }
     form.id = 0;
@@ -624,6 +625,7 @@ const handleProviderChange = () => {
     form.localEngineId = undefined;
     form.accountType = accountTypeOptions.value[0]?.key || '';
     handleAccountTypeChange();
+    formRef.value?.clearValidate('apiKey');
 };
 
 const handleAccountTypeChange = () => {

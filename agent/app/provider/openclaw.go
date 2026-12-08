@@ -46,6 +46,10 @@ func BuildOpenClawProviderPatch(provider, modelName, apiType, authMode, baseURL,
 	case "ollama", "llmman":
 		apiKey = provider
 		usesBearer = false
+	case "custom", "vllm":
+		if strings.TrimSpace(apiKey) == "" {
+			apiKey = provider
+		}
 	case "openai", "openrouter", "anthropic":
 		preserveQualifiedModel = strings.HasPrefix(modelName, providerKey+"/")
 	}

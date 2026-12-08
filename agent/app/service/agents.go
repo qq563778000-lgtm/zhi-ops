@@ -745,7 +745,7 @@ func (a AgentService) ensureBatchInstallAccount(req dto.AgentBatchInstallReq) (u
 }
 
 func requiresAgentAccount(agentType string) bool {
-	return agentType != constant.AppCopaw
+	return agentType == constant.AppOpenclaw || agentType == constant.AppHermesAgent
 }
 
 func setAgentWebUIParams(params map[string]interface{}, agentType, appVersion string, webUIPort int) {

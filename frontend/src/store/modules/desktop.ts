@@ -545,6 +545,9 @@ export const DesktopStore = defineStore('DesktopState', {
             const appMap = new Map(this.allApps.map((a) => [a.id, a]));
             return this.pinnedAppIds.map((id) => appMap.get(id)).filter((a): a is OSAppDef => Boolean(a));
         },
+        hasMaximizedWindow(): boolean {
+            return this.windows.some((w) => !w.minimized && w.maximized);
+        },
     },
     actions: {
         ensureSchemaMigrated() {

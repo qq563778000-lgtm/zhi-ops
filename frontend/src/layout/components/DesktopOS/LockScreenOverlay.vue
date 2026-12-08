@@ -31,7 +31,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Unlock } from '@element-plus/icons-vue';
 import { DesktopStore } from '@/store/modules/desktop';
 
@@ -87,16 +87,30 @@ const onKeydown = (e: KeyboardEvent) => {
     }
 };
 
-onMounted(() => {
-    clockTimer = setInterval(() => {
+const stopLockEffects = () => {
+    if (clockTimer !== undefined) {
+        clearInterval(clockTimer);
+        clockTimer = undefined;
+    }
+    window.removeEventListener('keydown', onKeydown);
+};
+
+watch(
+    () => desktopStore.locked,
+    (locked) => {
+        stopLockEffects();
+        if (!locked) return;
         now.value = new Date();
-    }, 10000);
-    window.addEventListener('keydown', onKeydown);
-});
+        clockTimer = setInterval(() => {
+            now.value = new Date();
+        }, 10000);
+        window.addEventListener('keydown', onKeydown);
+    },
+    { immediate: true },
+);
 
 onBeforeUnmount(() => {
-    clearInterval(clockTimer);
-    window.removeEventListener('keydown', onKeydown);
+    stopLockEffects();
 });
 </script>
 
@@ -120,9 +134,9 @@ onBeforeUnmount(() => {
 .os-lock-scrim {
     position: absolute;
     inset: 0;
-    background: rgba(5, 9, 18, 0.56);
-    backdrop-filter: blur(28px);
-    -webkit-backdrop-filter: blur(28px);
+    background: rgba(5, 9, 18, 0.66);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
 }
 
 .os-lock-content {

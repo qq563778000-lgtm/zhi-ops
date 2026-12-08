@@ -34,9 +34,29 @@ func VerifyAccount(provider, apiType, authMode, baseURL, apiKey, model string) e
 		return fmt.Errorf("automatic verification is not supported for %s", apiType)
 	}
 	req := BuildVerifyRequest(provider, apiType, authMode, baseURL, apiKey, model)
+	statusCode, body, err := doVerifyRequest(req, apiKey)
+	if err != nil {
+		return err
+	}
+	if apiType == "openai-completions" && statusCode == http.StatusBadRequest && strings.Contains(strings.ToLower(string(body)), "max_completion_tokens") {
+		if retriedBody, ok := replaceMaxTokensWithCompletionTokens(req.Body); ok {
+			req.Body = retriedBody
+			statusCode, body, err = doVerifyRequest(req, apiKey)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	if statusCode < http.StatusOK || statusCode >= http.StatusMultipleChoices {
+		return buserr.WithErr("ErrAgentAccountUnavailable", aihttp.HTTPError(statusCode, body, req.URL, apiKey))
+	}
+	return nil
+}
+
+func doVerifyRequest(req VerifyRequest, apiKey string) (int, []byte, error) {
 	httpReq, err := http.NewRequest(req.Method, req.URL, bytes.NewReader(req.Body))
 	if err != nil {
-		return buserr.WithErr("ErrAgentAccountUnavailable", aihttp.ErrTarget)
+		return 0, nil, buserr.WithErr("ErrAgentAccountUnavailable", aihttp.ErrTarget)
 	}
 	for key, value := range req.Headers {
 		httpReq.Header.Set(key, value)
@@ -44,17 +64,32 @@ func VerifyAccount(provider, apiType, authMode, baseURL, apiKey, model string) e
 	httpReq.Header.Set("Accept", "application/json")
 	resp, err := aihttp.NewClient(15 * time.Second).Do(httpReq)
 	if err != nil {
-		return buserr.WithErr("ErrAgentAccountUnavailable", aihttp.SafeError(err, req.URL, apiKey))
+		return 0, nil, buserr.WithErr("ErrAgentAccountUnavailable", aihttp.SafeError(err, req.URL, apiKey))
 	}
 	defer resp.Body.Close()
 	body, readErr := aihttp.ReadResponseBody(resp.Body)
 	if readErr != nil {
-		return buserr.WithErr("ErrAgentAccountUnavailable", readErr)
+		return 0, nil, buserr.WithErr("ErrAgentAccountUnavailable", readErr)
 	}
-	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return buserr.WithErr("ErrAgentAccountUnavailable", aihttp.HTTPError(resp.StatusCode, body, req.URL, apiKey))
+	return resp.StatusCode, body, nil
+}
+
+func replaceMaxTokensWithCompletionTokens(raw []byte) ([]byte, bool) {
+	var payload map[string]interface{}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return nil, false
 	}
-	return nil
+	value, ok := payload["max_tokens"]
+	if !ok {
+		return nil, false
+	}
+	delete(payload, "max_tokens")
+	payload["max_completion_tokens"] = value
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return nil, false
+	}
+	return encoded, true
 }
 
 func BuildVerifyRequest(provider, apiType, authMode, baseURL, apiKey, model string) VerifyRequest {
@@ -64,10 +99,13 @@ func BuildVerifyRequest(provider, apiType, authMode, baseURL, apiKey, model stri
 	}
 	headers := map[string]string{"Content-Type": "application/json"}
 	request := VerifyRequest{Method: http.MethodPost, Headers: headers}
+	trimmedKey := strings.TrimSpace(apiKey)
 
 	if apiType == "gemini-generate-content" {
 		request.URL = BuildTextRequestURL(apiType, baseURL, model)
-		headers["x-goog-api-key"] = apiKey
+		if trimmedKey != "" {
+			headers["x-goog-api-key"] = trimmedKey
+		}
 		request.Body = mustJSON(map[string]interface{}{
 			"contents": []map[string]interface{}{{"parts": []map[string]string{{"text": "test"}}}},
 		})
@@ -123,10 +161,12 @@ func BuildVerifyRequest(provider, apiType, authMode, baseURL, apiKey, model stri
 		request.Body = mustJSON(map[string]interface{}{"model": model, "prompt": "test", "n": 1, "response_format": "url"})
 	case "anthropic-messages":
 		request.URL = BuildTextRequestURL(apiType, baseURL, model)
-		if authMode == AuthModeBearer {
-			headers["Authorization"] = "Bearer " + apiKey
-		} else {
-			headers["x-api-key"] = apiKey
+		if trimmedKey != "" {
+			if authMode == AuthModeBearer {
+				headers["Authorization"] = "Bearer " + trimmedKey
+			} else {
+				headers["x-api-key"] = trimmedKey
+			}
 		}
 		headers["anthropic-version"] = "2023-06-01"
 		body := map[string]interface{}{
@@ -140,12 +180,14 @@ func BuildVerifyRequest(provider, apiType, authMode, baseURL, apiKey, model stri
 		request.Body = mustJSON(body)
 	case "openai-responses":
 		request.URL = BuildTextRequestURL(apiType, baseURL, model)
-		headers["Authorization"] = "Bearer " + apiKey
+		if trimmedKey != "" {
+			headers["Authorization"] = "Bearer " + trimmedKey
+		}
 		request.Body = mustJSON(map[string]interface{}{"model": model, "input": "test", "max_output_tokens": defaultVerifyMaxTokens, "stream": false})
 	default:
 		request.URL = BuildTextRequestURL(apiType, baseURL, model)
-		if (provider != "ollama" && provider != "llmman") || strings.TrimSpace(apiKey) != "" {
-			headers["Authorization"] = "Bearer " + apiKey
+		if trimmedKey != "" {
+			headers["Authorization"] = "Bearer " + trimmedKey
 		}
 		body := map[string]interface{}{
 			"model": model, "messages": []map[string]string{{"role": "user", "content": "test"}}, "max_tokens": defaultVerifyMaxTokens, "stream": false,
@@ -155,8 +197,10 @@ func BuildVerifyRequest(provider, apiType, authMode, baseURL, apiKey, model stri
 		}
 		request.Body = mustJSON(body)
 	}
-	if strings.TrimSpace(apiKey) == "" && (provider == "vllm" || provider == "ollama" || provider == "llmman") {
+	if trimmedKey == "" {
 		delete(headers, "Authorization")
+		delete(headers, "x-api-key")
+		delete(headers, "x-goog-api-key")
 	}
 	return request
 }
