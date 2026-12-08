@@ -54,6 +54,8 @@ var (
 
 	runtimeRepo       = repo.NewIRunTimeRepo()
 	phpExtensionsRepo = repo.NewIPHPExtensionsRepo()
+	javaEnvRepo       = repo.NewIJavaEnvRepo()
+	javaAppRepo       = repo.NewIJavaAppRepo()
 
 	favoriteRepo  = repo.NewIFavoriteRepo()
 	fileShareRepo = repo.NewIFileShareRepo()

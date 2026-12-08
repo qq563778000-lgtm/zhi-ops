@@ -33,6 +33,9 @@
                     <el-button v-permission type="primary" plain @click="openDefault" :disabled="disabledConfig">
                         {{ $t('website.advancedSettings') }}
                     </el-button>
+                    <el-button plain @click="router.push('/websites/nginx')">
+                        {{ $t('menu.hostNginx') }}
+                    </el-button>
                 </template>
                 <template v-else>
                     <el-button type="primary" :loading="sortSaving" :disabled="loading" @click="saveSort">
@@ -408,6 +411,7 @@ import { dateFormatSimple } from '@/utils/date';
 import { newUUID } from '@/utils/id';
 import { MsgError, MsgSuccess } from '@/utils/message';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import { getAgentGroupList } from '@/api/modules/group';
 import { Group } from '@/api/interface/group';
 import { getWebsiteTypes } from '@/global/mimetype';
@@ -417,6 +421,7 @@ import { useOperateNodeContext } from '@/composables/useOperateNodeContext';
 import { usePageState } from '@/composables/usePageState';
 import Sortable from 'sortablejs';
 
+const router = useRouter();
 const { currentNode, isMobile } = useGlobalStore();
 useOperateNodeContext(currentNode);
 const shortcuts = [

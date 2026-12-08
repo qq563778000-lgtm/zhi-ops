@@ -1,0 +1,118 @@
+<template>
+    <DrawerPro v-model="open" :header="headerText" size="large">
+        <template v-if="mode === 'log'">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <el-radio-group v-model="logSource" size="small" @change="fetchLogs">
+                        <el-radio-button value="file">{{ $t('javaOps.fileLog') }}</el-radio-button>
+                        <el-radio-button v-if="app?.deployMode === 'service'" value="journal">
+                            systemd journalctl
+                        </el-radio-button>
+                    </el-radio-group>
+                    <el-select v-model="logLines" size="small" class="w-28" @change="fetchLogs">
+                        <el-option :value="100" label="100 lines" />
+                        <el-option :value="300" label="300 lines" />
+                        <el-option :value="500" label="500 lines" />
+                        <el-option :value="1000" label="1000 lines" />
+                    </el-select>
+                </div>
+                <el-button size="small" :loading="loading" @click="fetchLogs">
+                    {{ $t('commons.button.refresh') }}
+                </el-button>
+            </div>
+            <div v-if="logPath" class="mb-2 text-xs text-gray-400">{{ logPath }}</div>
+            <pre
+                v-loading="loading"
+                class="h-[72vh] overflow-auto rounded bg-slate-950 p-3 font-mono text-xs leading-relaxed text-slate-200 whitespace-pre-wrap break-all"
+                >{{ logContent || $t('commons.msg.noneData') }}</pre
+            >
+        </template>
+
+        <template v-else>
+            <el-tabs v-model="previewTab" v-loading="loading">
+                <el-tab-pane v-if="previewData?.serviceUnit" :label="previewData.serviceName" name="unit">
+                    <div class="mb-2 text-xs text-gray-400">{{ previewData.servicePath }}</div>
+                    <CodemirrorPro :model-value="previewData.serviceUnit" mode="shell" :readonly="true" />
+                </el-tab-pane>
+                <el-tab-pane label="env.sh" name="env">
+                    <CodemirrorPro :model-value="previewData?.envScript || ''" mode="shell" :readonly="true" />
+                </el-tab-pane>
+                <el-tab-pane label="start.sh" name="start">
+                    <CodemirrorPro :model-value="previewData?.startScript || ''" mode="shell" :readonly="true" />
+                </el-tab-pane>
+                <el-tab-pane label="stop.sh" name="stop">
+                    <CodemirrorPro :model-value="previewData?.stopScript || ''" mode="shell" :readonly="true" />
+                </el-tab-pane>
+                <el-tab-pane v-if="previewData?.statusInfo" label="Status" name="status">
+                    <pre
+                        class="max-h-[70vh] overflow-auto rounded bg-slate-950 p-3 font-mono text-xs text-slate-200 whitespace-pre-wrap"
+                        >{{ previewData.statusInfo }}</pre
+                    >
+                </el-tab-pane>
+            </el-tabs>
+        </template>
+    </DrawerPro>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { JavaOps } from '@/api/interface/java-ops';
+import { getJavaAppLogs, previewJavaAppScripts } from '@/api/modules/java-ops';
+import CodemirrorPro from '@/components/codemirror-pro/index.vue';
+import i18n from '@/lang';
+
+const open = ref(false);
+const mode = ref<'log' | 'preview'>('log');
+const loading = ref(false);
+const app = ref<JavaOps.JavaAppInfo | null>(null);
+
+const logSource = ref<'file' | 'journal'>('file');
+const logLines = ref(300);
+const logPath = ref('');
+const logContent = ref('');
+
+const previewTab = ref('env');
+const previewData = ref<JavaOps.JavaAppScriptPreview | null>(null);
+
+const headerText = computed(() =>
+    mode.value === 'log'
+        ? `${i18n.global.t('commons.button.log')} - ${app.value?.name || ''}`
+        : `${i18n.global.t('javaOps.previewScripts')} - ${app.value?.name || ''}`,
+);
+
+const openLogs = async (row: JavaOps.JavaAppInfo) => {
+    app.value = row;
+    mode.value = 'log';
+    logSource.value = 'file';
+    open.value = true;
+    await fetchLogs();
+};
+
+const fetchLogs = async () => {
+    if (!app.value) return;
+    loading.value = true;
+    try {
+        const res = await getJavaAppLogs(app.value.id, logSource.value, logLines.value);
+        logPath.value = res.data?.path || '';
+        logContent.value = res.data?.content || '';
+    } finally {
+        loading.value = false;
+    }
+};
+
+const openPreview = async (row: JavaOps.JavaAppInfo) => {
+    app.value = row;
+    mode.value = 'preview';
+    open.value = true;
+    loading.value = true;
+    try {
+        const res = await previewJavaAppScripts(row.id);
+        previewData.value = res.data;
+        previewTab.value = res.data?.serviceUnit ? 'unit' : 'env';
+    } finally {
+        loading.value = false;
+    }
+};
+
+defineExpose({ openLogs, openPreview });
+</script>

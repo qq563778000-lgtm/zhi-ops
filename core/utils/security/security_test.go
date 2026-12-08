@@ -9,6 +9,8 @@ func TestIsFrontendPath(t *testing.T) {
 		"/apps/all",
 		"/hosts/monitor/export",
 		"/websites/dns-record",
+		"/websites/nginx",
+		"/websites/runtimes/java",
 		"/s/AbCdEfGh1234",
 	}
 	for _, p := range allowed {

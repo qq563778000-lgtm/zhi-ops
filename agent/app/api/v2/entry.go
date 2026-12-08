@@ -72,6 +72,9 @@ var (
 	snapshotService = service.NewISnapshotService()
 
 	runtimeService       = service.NewRuntimeService()
+	javaEnvService       = service.NewIJavaEnvService()
+	javaAppService       = service.NewIJavaAppService()
+	hostNginxService     = service.NewIHostNginxService()
 	processService       = service.NewIProcessService()
 	phpExtensionsService = service.NewIPHPExtensionsService()
 

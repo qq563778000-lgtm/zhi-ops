@@ -163,6 +163,7 @@ var WebUrlMap = map[string]struct{}{
 	"/toolbox/clean":        {},
 
 	"/websites":                  {},
+	"/websites/nginx":            {},
 	"/websites/templates":        {},
 	"/websites/ssl":              {},
 	"/websites/dns-record":       {},

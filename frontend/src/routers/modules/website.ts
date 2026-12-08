@@ -22,6 +22,16 @@ const webSiteRouter = {
             },
         },
         {
+            path: '/websites/nginx',
+            name: 'HostNginx',
+            component: () => import('@/views/website/nginx/index.vue'),
+            meta: {
+                icon: 'p-website',
+                title: 'menu.hostNginx',
+                permission: 'website_view',
+            },
+        },
+        {
             path: '/websites/:id/config/:tab',
             name: 'WebsiteConfig',
             component: () => import('@/views/website/website/config/index.vue'),
