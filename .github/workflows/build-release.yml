@@ -144,9 +144,27 @@ jobs:
 
   release:
     needs: package
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME}"
+          else
+            VERSION=$(grep -E '^\s*version:' core/cmd/server/conf/app.yaml | awk '{print $2}' | head -n 1)
+          fi
+          if [[ ! "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release version: ${VERSION}" >&2
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
@@ -156,5 +174,29 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.meta.outputs.version }}
+          target_commitish: ${{ github.sha }}
           files: artifacts/*
+          overwrite_files: true
+          make_latest: true
           generate_release_notes: true
+
+      # Main builds intentionally refresh the configured version's tag and release.
+      - name: Point release tag at this build
+        if: github.ref == 'refs/heads/main'
+        uses: actions/github-script@v7
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.version }}
+        with:
+          script: |
+            const tag = process.env.RELEASE_TAG;
+            const ref = `tags/${tag}`;
+            try {
+              const current = await github.rest.git.getRef({ ...context.repo, ref });
+              if (current.data.object.sha !== context.sha) {
+                await github.rest.git.updateRef({ ...context.repo, ref, sha: context.sha, force: true });
+              }
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.git.createRef({ ...context.repo, ref: `refs/${ref}`, sha: context.sha });
+            }
