@@ -520,7 +520,7 @@ html:not(.dark) .os-wallpaper-vignette {
     position: relative;
     z-index: 10;
     height: 100%;
-    padding: 52px 22px 96px;
+    padding: 52px 22px 100px;
     display: flex;
     align-items: stretch;
     justify-content: space-between;
@@ -542,7 +542,7 @@ html:not(.dark) .os-wallpaper-vignette {
     overflow: auto;
     display: grid;
     gap: 14px 10px;
-    padding: 4px;
+    padding: 6px 6px 10px;
 
     &::-webkit-scrollbar {
         width: 4px;
@@ -551,7 +551,7 @@ html:not(.dark) .os-wallpaper-vignette {
 
     &.layout-left-column {
         grid-auto-flow: column;
-        grid-template-rows: repeat(auto-fill, minmax(94px, 104px));
+        grid-template-rows: repeat(auto-fill, minmax(120px, 126px));
         grid-auto-columns: 96px;
         justify-content: start;
         align-content: start;
@@ -559,19 +559,22 @@ html:not(.dark) .os-wallpaper-vignette {
 
     &.layout-top-row {
         grid-template-columns: repeat(auto-fill, minmax(94px, 108px));
+        grid-auto-rows: minmax(120px, auto);
         justify-content: start;
         align-content: start;
     }
 
     &.layout-center-grid {
         grid-template-columns: repeat(auto-fill, minmax(96px, 110px));
+        grid-auto-rows: minmax(120px, auto);
         justify-content: center;
-        align-content: center;
+        align-content: start;
+        align-content: safe center;
     }
 
     &.layout-right-column {
         grid-auto-flow: column;
-        grid-template-rows: repeat(auto-fill, minmax(94px, 104px));
+        grid-template-rows: repeat(auto-fill, minmax(120px, 126px));
         grid-auto-columns: 96px;
         justify-content: end;
         align-content: start;
@@ -587,13 +590,14 @@ html:not(.dark) .os-wallpaper-vignette {
 
         &.layout-left-column,
         &.layout-right-column {
-            grid-template-rows: repeat(auto-fill, minmax(82px, 90px));
+            grid-template-rows: repeat(auto-fill, minmax(100px, 106px));
             grid-auto-columns: 84px;
         }
 
         &.layout-top-row,
         &.layout-center-grid {
             grid-template-columns: repeat(auto-fill, minmax(84px, 94px));
+            grid-auto-rows: minmax(100px, auto);
         }
 
         .os-desktop-icon {
@@ -611,13 +615,14 @@ html:not(.dark) .os-wallpaper-vignette {
 
         &.layout-left-column,
         &.layout-right-column {
-            grid-template-rows: repeat(auto-fill, minmax(108px, 118px));
+            grid-template-rows: repeat(auto-fill, minmax(136px, 144px));
             grid-auto-columns: 110px;
         }
 
         &.layout-top-row,
         &.layout-center-grid {
             grid-template-columns: repeat(auto-fill, minmax(108px, 122px));
+            grid-auto-rows: minmax(136px, auto);
         }
 
         .os-desktop-icon {
@@ -632,9 +637,12 @@ html:not(.dark) .os-wallpaper-vignette {
 }
 
 .os-desktop-icon {
+    width: 100%;
+    height: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: flex-start;
     gap: 7px;
     padding: 10px 6px;
     border-radius: 14px;
@@ -712,7 +720,7 @@ html:not(.dark) .os-desktop-icon-label {
 
 @media (max-width: 767px) {
     .os-workspace {
-        padding: 46px 12px 92px;
+        padding: 46px 12px 98px;
     }
 
     .os-icon-grid,
@@ -722,6 +730,7 @@ html:not(.dark) .os-desktop-icon-label {
     .os-icon-grid.layout-center-grid {
         grid-auto-flow: row;
         grid-template-rows: none;
+        grid-auto-rows: auto;
         grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
         gap: 10px 6px;
         direction: ltr;

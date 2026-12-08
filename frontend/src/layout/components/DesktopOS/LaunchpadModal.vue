@@ -321,8 +321,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
-    padding: 18px 8px 14px;
+    gap: 6px;
+    padding: 8px 8px 14px;
     border-radius: 16px;
     border: 1px solid transparent;
     cursor: pointer;
@@ -344,12 +344,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 }
 
 .os-lp-badges {
-    position: absolute;
-    top: 7px;
-    right: 7px;
+    width: 100%;
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 4px;
+    min-height: 22px;
     opacity: 0;
     transition: opacity 0.14s ease;
 
@@ -389,6 +389,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 }
 
 .os-lp-name {
+    margin-top: 4px;
     font-size: 13px;
     font-weight: 500;
     color: #f8fafc;

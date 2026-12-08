@@ -419,7 +419,9 @@ onBeforeUnmount(() => {
     gap: 8px;
     max-width: 100%;
     overflow-x: auto;
-    padding: 8px 12px 6px;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    padding: 14px 14px 6px;
     border-radius: 20px;
     background: rgba(15, 23, 42, 0.72);
     border: 1px solid rgba(255, 255, 255, 0.16);

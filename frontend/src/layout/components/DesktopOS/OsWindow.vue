@@ -160,7 +160,7 @@ const windowStyle = computed(() => {
             left: '0px',
             top: '36px',
             width: '100vw',
-            height: 'calc(100dvh - 36px - 76px)',
+            height: 'calc(100dvh - 36px - 90px)',
             zIndex: props.win.zIndex,
         };
     }
