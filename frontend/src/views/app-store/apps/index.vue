@@ -72,7 +72,7 @@
 <script lang="ts" setup>
 import { useSearchState } from '@/utils/search-reset';
 import { App } from '@/api/interface/app';
-import { toRef, onMounted, reactive, ref } from 'vue';
+import { toRef, onMounted, onActivated, onDeactivated, onBeforeUnmount, reactive, ref } from 'vue';
 import {
     searchApp,
     syncApp,
@@ -82,6 +82,7 @@ import {
     getLocalAppSyncConfig,
     dispatchLocalAppSync,
 } from '@/api/modules/app';
+import { searchTasks } from '@/api/modules/log';
 import Install from '../detail/install/index.vue';
 import router from '@/routers';
 import { MsgSuccess } from '@/utils/message';
@@ -110,7 +111,7 @@ const req = reactive({
     page: 1,
     pageSize: 60,
     resource: 'all',
-    showCurrentArch: false,
+    showCurrentArch: true,
 });
 useSearchState(
     'app-store/apps/index',
@@ -247,7 +248,126 @@ const searchByName = () => {
     search(req);
 };
 
+const AUTO_SYNC_COOLDOWN_MS = 60 * 1000;
+let lastAutoSyncAt = 0;
+let autoSyncRunning = false;
+let autoSyncPollTimer: ReturnType<typeof setTimeout> | undefined;
+let mountedReady = false;
+let viewActive = true;
+
+const stopAutoSyncPoll = () => {
+    if (autoSyncPollTimer !== undefined) {
+        clearTimeout(autoSyncPollTimer);
+        autoSyncPollTimer = undefined;
+    }
+};
+
+const resolveCustomAppStoreConfig = async () => {
+    if (isProductPro.value) {
+        try {
+            const res = await getCurrentNodeCustomAppConfig();
+            if (res && res.data) {
+                customAppStoreEnabled.value = res.data.status === 'Enable';
+                syncCustomAppstore.value = customAppStoreEnabled.value;
+            }
+        } catch {}
+    } else {
+        syncCustomAppstore.value = isOffline.value;
+    }
+};
+
+const pollAppStoreSyncCompletion = (attempt = 0) => {
+    stopAutoSyncPoll();
+    if (!viewActive || attempt >= 40) {
+        return;
+    }
+    autoSyncPollTimer = setTimeout(async () => {
+        if (!viewActive) {
+            return;
+        }
+        try {
+            const taskRes = await searchTasks({
+                page: 1,
+                pageSize: 5,
+                type: 'AppStore',
+                status: 'Executing',
+            });
+            if (!viewActive) {
+                return;
+            }
+            if ((taskRes?.data?.total ?? 0) > 0) {
+                pollAppStoreSyncCompletion(attempt + 1);
+                return;
+            }
+        } catch {}
+        await search(req);
+        bus.emit('upgrade', true);
+    }, 1500);
+};
+
+const autoSyncAppStore = async () => {
+    if (autoSyncRunning || !viewActive) {
+        return;
+    }
+    const now = Date.now();
+    if (apps.value.length > 0 && now - lastAutoSyncAt < AUTO_SYNC_COOLDOWN_MS) {
+        return;
+    }
+    autoSyncRunning = true;
+    lastAutoSyncAt = now;
+    const silentConfig = { errorMessageMode: 'manual' as const, skipErrorMessage: true };
+    let startedRemoteTask = false;
+    try {
+        const localSyncPromise = (async () => {
+            try {
+                const dispatch =
+                    isMaster.value &&
+                    isXpackOrEE.value &&
+                    isAdmin.value &&
+                    (await getLocalAppSyncConfig().catch(() => null))?.data?.enabled;
+                if (dispatch) {
+                    await dispatchLocalAppSync({ taskID: '' }, silentConfig);
+                } else {
+                    await syncLocalApp({ taskID: '' }, silentConfig);
+                }
+            } catch {}
+        })();
+
+        const remoteSyncPromise = (async () => {
+            try {
+                const syncReq = { taskID: newUUID() };
+                const res =
+                    (isOffline.value && !isEnterprise.value) || (isProductPro.value && syncCustomAppstore.value)
+                        ? await syncCutomAppStore(syncReq, silentConfig)
+                        : await syncApp(syncReq, silentConfig);
+                if (res && (res.message === '' || res.message === 'success')) {
+                    startedRemoteTask = true;
+                }
+            } catch {}
+        })();
+
+        await Promise.all([localSyncPromise, remoteSyncPromise]);
+        if (!viewActive) {
+            return;
+        }
+        if (startedRemoteTask || apps.value.length === 0) {
+            pollAppStoreSyncCompletion();
+        } else {
+            stopAutoSyncPoll();
+            autoSyncPollTimer = setTimeout(() => {
+                if (viewActive) {
+                    void search(req);
+                    bus.emit('upgrade', true);
+                }
+            }, 800);
+        }
+    } finally {
+        autoSyncRunning = false;
+    }
+};
+
 onMounted(async () => {
+    viewActive = true;
     bus.on('refreshApp', () => {
         search(req);
     });
@@ -262,22 +382,33 @@ onMounted(async () => {
             installRef.value.acceptParams(params);
         }
     }
-    search(req);
-    if (isProductPro.value) {
-        const res = await getCurrentNodeCustomAppConfig();
-        if (res && res.data) {
-            customAppStoreEnabled.value = res.data.status === 'Enable';
-            syncCustomAppstore.value = customAppStoreEnabled.value;
-        }
-    } else {
-        syncCustomAppstore.value = isOffline.value;
-    }
+    await resolveCustomAppStoreConfig();
+    await search(req);
+    mountedReady = true;
+    void autoSyncAppStore();
     mainHeight.value = window.innerHeight - 380;
     window.onresize = () => {
         return (() => {
             mainHeight.value = window.innerHeight - 380;
         })();
     };
+});
+
+onActivated(() => {
+    viewActive = true;
+    if (mountedReady) {
+        void autoSyncAppStore();
+    }
+});
+
+onDeactivated(() => {
+    viewActive = false;
+    stopAutoSyncPoll();
+});
+
+onBeforeUnmount(() => {
+    viewActive = false;
+    stopAutoSyncPoll();
 });
 </script>
 

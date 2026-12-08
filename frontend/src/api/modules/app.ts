@@ -1,15 +1,15 @@
-import http from '@/api';
+import http, { RequestConfig } from '@/api';
 import { ResPage } from '../interface';
 import { App } from '../interface/app';
 import { TimeoutEnum } from '@/enums/http-enum';
 import { resolveAppIconUrl } from '@/utils/app-icon';
 
-export const syncApp = (req: App.AppStoreSync) => {
-    return http.post('apps/sync/remote', req);
+export const syncApp = (req: App.AppStoreSync, config?: RequestConfig) => {
+    return config ? http.postWithConfig('apps/sync/remote', req, config) : http.post('apps/sync/remote', req);
 };
 
-export const syncLocalApp = (req: App.AppStoreSync) => {
-    return http.post('apps/sync/local', req);
+export const syncLocalApp = (req: App.AppStoreSync, config?: RequestConfig) => {
+    return config ? http.postWithConfig('apps/sync/local', req, config) : http.post('apps/sync/local', req);
 };
 
 export const searchApp = (req: App.AppReq) => {
@@ -128,8 +128,8 @@ export const updateAppInstallSort = (items: Array<{ installID: number; sortOrder
     return http.post(`apps/installed/sort/update`, { items });
 };
 
-export const syncCutomAppStore = (req: App.AppStoreSync) => {
-    return http.post(`/custom/app/sync`, req);
+export const syncCutomAppStore = (req: App.AppStoreSync, config?: RequestConfig) => {
+    return config ? http.postWithConfig(`/custom/app/sync`, req, config) : http.post(`/custom/app/sync`, req);
 };
 
 export const getCurrentNodeCustomAppConfig = () => {
@@ -153,6 +153,8 @@ export const updateLocalAppSyncConfig = (config: App.LocalAppSyncConfig) => {
     return http.post('/core/xpack/settings/app/local-sync', config);
 };
 
-export const dispatchLocalAppSync = (req: App.AppStoreSync) => {
-    return http.post('/core/xpack/settings/app/local-sync/dispatch', req);
+export const dispatchLocalAppSync = (req: App.AppStoreSync, config?: RequestConfig) => {
+    return config
+        ? http.postWithConfig('/core/xpack/settings/app/local-sync/dispatch', req, config)
+        : http.post('/core/xpack/settings/app/local-sync/dispatch', req);
 };

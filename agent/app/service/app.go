@@ -40,6 +40,8 @@ import (
 var (
 	appStoreSyncMu  sync.Mutex
 	appStoreSyncing bool
+	localAppSyncMu  sync.Mutex
+	localAppSyncing bool
 )
 
 type AppService struct {
@@ -138,7 +140,7 @@ func (a AppService) PageApp(ctx *gin.Context, req request.AppSearch) (*response.
 			ID:                  ap.ID,
 			Name:                ap.Name,
 			Key:                 ap.Key,
-			Icon:                appicon.RemoteURL(ap.Icon),
+			Icon:                appicon.RemoteURL(rewriteAppRepoURL(ap.Icon)),
 			Limit:               ap.Limit,
 			GpuSupport:          ap.GpuSupport,
 			Recommend:           ap.Recommend,
@@ -708,6 +710,43 @@ func (a AppService) installWithHooks(req request.AppInstallCreate, executeScript
 }
 
 func (a AppService) SyncAppListFromLocal(TaskID string) {
+	localAppSyncMu.Lock()
+	if localAppSyncing {
+		localAppSyncMu.Unlock()
+		global.LOG.Info("[AppStore] local app sync already in progress, skipping")
+		return
+	}
+	localAppSyncing = true
+	localAppSyncMu.Unlock()
+	releaseLocalSync := func() {
+		localAppSyncMu.Lock()
+		localAppSyncing = false
+		localAppSyncMu.Unlock()
+	}
+
+	if TaskID == "" {
+		fileOp := files.NewFileOp()
+		localAppDir := global.Dir.LocalAppResourceDir
+		hasEntries := false
+		if fileOp.Stat(localAppDir) {
+			if entries, readErr := os.ReadDir(localAppDir); readErr == nil {
+				for _, entry := range entries {
+					if entry.IsDir() {
+						hasEntries = true
+						break
+					}
+				}
+			}
+		}
+		if !hasEntries {
+			oldApps, _ := appRepo.GetBy(appRepo.WithResource(constant.AppResourceLocal))
+			if len(oldApps) == 0 {
+				releaseLocalSync()
+				return
+			}
+		}
+	}
+
 	var (
 		err        error
 		dirEntries []os.DirEntry
@@ -716,6 +755,7 @@ func (a AppService) SyncAppListFromLocal(TaskID string) {
 
 	syncTask, err := task.NewTaskWithOps(i18n.GetMsgByKey("LocalApp"), task.TaskSync, task.TaskScopeAppStore, TaskID, 0)
 	if err != nil {
+		releaseLocalSync()
 		global.LOG.Errorf("Create sync task failed %v", err)
 		return
 	}
@@ -935,6 +975,12 @@ func (a AppService) SyncAppListFromLocal(TaskID string) {
 		return nil
 	}, nil)
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				global.LOG.Errorf("[AppStore] local sync goroutine recovered from panic: %v", r)
+			}
+			releaseLocalSync()
+		}()
 		_ = syncTask.Execute()
 	}()
 }
@@ -949,12 +995,28 @@ func (a AppService) GetAppUpdate() (*response.AppUpdateRes, error) {
 		return res, nil
 	}
 
-	versionUrl := fmt.Sprintf("%s/%s/zhiops.json.version.txt", global.AppRepoURL(), global.CONF.Base.Mode)
-	_, versionRes, err := req_helper.HandleRequest(versionUrl, http.MethodGet, constant.TimeOut20s, req_helper.WithAppStoreUserAgent)
+	var (
+		versionRes []byte
+		err        error
+	)
+	candidates := global.AppRepoCandidates()
+	for i, baseURL := range candidates {
+		versionUrl := fmt.Sprintf("%s/%s/zhiops.json.version.txt", baseURL, global.CONF.Base.Mode)
+		timeout := constant.TimeOut20s
+		if i < len(candidates)-1 {
+			timeout = 10
+		}
+		_, versionRes, err = req_helper.HandleRequest(versionUrl, http.MethodGet, timeout, req_helper.WithAppStoreUserAgent)
+		if err == nil {
+			global.SetActiveAppRepoURL(baseURL)
+			break
+		}
+		global.LOG.Warnf("[AppStore] check update from %s failed: %v", versionUrl, err)
+	}
 	if err != nil {
 		return nil, err
 	}
-	lastModifiedStr := string(versionRes)
+	lastModifiedStr := strings.TrimSpace(string(versionRes))
 	lastModified, err := strconv.Atoi(lastModifiedStr)
 	if err != nil {
 		return nil, err
@@ -990,28 +1052,45 @@ func (a AppService) GetAppUpdate() (*response.AppUpdateRes, error) {
 }
 
 func getAppFromRepo(downloadPath string) error {
+	return getAppFromRepoWithTimeout(downloadPath, constant.TimeOut5m)
+}
+
+func getAppFromRepoWithTimeout(downloadPath string, timeout int) error {
 	downloadUrl := downloadPath
 	global.LOG.Infof("[AppStore] download file from %s", downloadUrl)
 	fileOp := files.NewFileOp()
 	packagePath := filepath.Join(global.Dir.ResourceDir, filepath.Base(downloadUrl))
-	if err := files.DownloadFileWithProxy(downloadUrl, packagePath, req_helper.WithAppStoreUserAgent); err != nil {
-		return err
-	}
-
-	if err := fileOp.Decompress(context.Background(), packagePath, global.Dir.ResourceDir, files.SdkZip, ""); err != nil {
+	if err := files.DownloadFileWithProxyTimeout(downloadUrl, packagePath, timeout, req_helper.WithAppStoreUserAgent); err != nil {
 		return err
 	}
 	defer func() {
 		_ = fileOp.DeleteFile(packagePath)
 	}()
+
+	if err := fileOp.Decompress(context.Background(), packagePath, global.Dir.ResourceDir, files.SdkZip, ""); err != nil {
+		return err
+	}
 	return nil
 }
 
 func getAppList() (*dto.AppList, error) {
-	if err := getAppFromRepo(fmt.Sprintf("%s/%s/zhiops.json.zip", global.AppRepoURL(), global.CONF.Base.Mode)); err != nil {
-		return nil, err
+	candidates := global.AppRepoCandidates()
+	var lastErr error
+	for i, baseURL := range candidates {
+		timeout := constant.TimeOut5m
+		if i < len(candidates)-1 {
+			timeout = 15
+		}
+		downloadURL := fmt.Sprintf("%s/%s/zhiops.json.zip", baseURL, global.CONF.Base.Mode)
+		if err := getAppFromRepoWithTimeout(downloadURL, timeout); err != nil {
+			lastErr = err
+			global.LOG.Warnf("[AppStore] download app list from %s failed: %v", downloadURL, err)
+			continue
+		}
+		global.SetActiveAppRepoURL(baseURL)
+		return readAppList()
 	}
-	return readAppList()
+	return nil, lastErr
 }
 
 func readAppList() (*dto.AppList, error) {
@@ -1125,8 +1204,9 @@ func (a AppService) GetAppIcon(key string) ([]byte, string, string, error) {
 		return nil, "", "", err
 	}
 
-	if appicon.IsRemoteURL(app.Icon) {
-		return nil, app.Icon, "", nil
+	resolvedIcon := rewriteAppRepoURL(app.Icon)
+	if appicon.IsRemoteURL(resolvedIcon) {
+		return nil, resolvedIcon, "", nil
 	}
 
 	if appicon.IsIconFile(app.Icon) {

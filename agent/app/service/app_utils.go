@@ -963,16 +963,59 @@ func MergeAppEnvironment(params map[string]interface{}, envParams map[string]str
 
 func rewriteAppRepoURL(rawURL string) string {
 	repoURL := global.AppRepoURL()
-	if repoURL == "" || repoURL == global.DefaultAppRepoURL {
+	if repoURL == "" {
 		return rawURL
 	}
-	if rawURL == global.DefaultAppRepoURL {
-		return repoURL
-	}
-	if strings.HasPrefix(rawURL, global.DefaultAppRepoURL+"/") {
-		return repoURL + strings.TrimPrefix(rawURL, global.DefaultAppRepoURL)
+	for _, prefix := range []string{global.DefaultAppRepoURL, global.MirrorAppRepoURL} {
+		if prefix == "" || prefix == repoURL {
+			continue
+		}
+		if rawURL == prefix {
+			return repoURL
+		}
+		if strings.HasPrefix(rawURL, prefix+"/") {
+			return repoURL + strings.TrimPrefix(rawURL, prefix)
+		}
 	}
 	return rawURL
+}
+
+func appRepoRequestURLs(rawURL string) []string {
+	primary := rewriteAppRepoURL(rawURL)
+	candidates := global.AppRepoCandidates()
+	if len(candidates) <= 1 {
+		return []string{primary}
+	}
+	var suffix string
+	for _, prefix := range []string{global.DefaultAppRepoURL, global.MirrorAppRepoURL} {
+		if strings.HasPrefix(primary, prefix+"/") {
+			suffix = strings.TrimPrefix(primary, prefix)
+			break
+		}
+	}
+	if suffix == "" {
+		return []string{primary}
+	}
+	urls := make([]string, 0, len(candidates))
+	seen := make(map[string]struct{}, len(candidates))
+	for _, base := range candidates {
+		candidateURL := base + suffix
+		if _, ok := seen[candidateURL]; ok {
+			continue
+		}
+		seen[candidateURL] = struct{}{}
+		urls = append(urls, candidateURL)
+	}
+	return urls
+}
+
+func markActiveAppRepoFromURL(requestURL string) {
+	for _, base := range []string{global.DefaultAppRepoURL, global.MirrorAppRepoURL} {
+		if requestURL == base || strings.HasPrefix(requestURL, base+"/") {
+			global.SetActiveAppRepoURL(base)
+			return
+		}
+	}
 }
 
 func appDownloadURL(rawURL, version string) (string, error) {
@@ -1028,20 +1071,31 @@ func downloadApp(app model.App, appDetail model.AppDetail, appInstall *model.App
 	if !fileOp.Stat(appVersionDir) {
 		_ = fileOp.CreateDir(appVersionDir, constant.DirPerm)
 	}
-	if logger == nil {
-		global.LOG.Infof("download app [%s] from %s", app.Name, downloadURL)
-	} else {
-		logger.Printf("download app [%s] from %s", app.Name, downloadURL)
-	}
 
 	filePath := path.Join(appVersionDir, app.Key+"-"+appDetail.Version+".tar.gz")
-
-	if err = files.DownloadFileWithProxy(downloadURL, filePath, req_helper.WithAppStoreUserAgent); err != nil {
+	downloadURLs := appRepoRequestURLs(downloadURL)
+	for i, candidateURL := range downloadURLs {
+		if logger == nil {
+			global.LOG.Infof("download app [%s] from %s", app.Name, candidateURL)
+		} else {
+			logger.Printf("download app [%s] from %s", app.Name, candidateURL)
+		}
+		timeout := constant.TimeOut5m
+		if i < len(downloadURLs)-1 {
+			timeout = 20
+		}
+		err = files.DownloadFileWithProxyTimeout(candidateURL, filePath, timeout, req_helper.WithAppStoreUserAgent)
+		if err == nil {
+			markActiveAppRepoFromURL(candidateURL)
+			break
+		}
 		if logger == nil {
 			global.LOG.Errorf("download app [%s] error %v", app.Name, err)
 		} else {
 			logger.Printf("download app [%s] error %v", app.Name, err)
 		}
+	}
+	if err != nil {
 		return
 	}
 	if err = fileOp.Decompress(context.Background(), filePath, appResourceDir, files.SdkTarGz, ""); err != nil {
@@ -1748,7 +1802,7 @@ func handleInstalledWithContext(ctx context.Context, appInstallList []model.AppI
 			HttpPort:    installed.HttpPort,
 			HttpsPort:   installed.HttpsPort,
 			AppName:     installed.App.Name,
-			Icon:        appicon.RemoteURL(installed.App.Icon),
+			Icon:        appicon.RemoteURL(rewriteAppRepoURL(installed.App.Icon)),
 			AppKey:      installed.App.Key,
 			AppType:     installed.App.Type,
 			Path:        installed.GetPath(),

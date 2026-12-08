@@ -43,10 +43,21 @@ func ensureAppDetailCompose(app model.App, detail *model.AppDetail) error {
 			composeURL, err = currentAppDownloadURL(composeURL)
 		}
 		if err == nil {
+			composeURLs := appRepoRequestURLs(composeURL)
 			var status int
-			status, content, err = req_helper.HandleRequest(composeURL, http.MethodGet, constant.TimeOut20s, req_helper.WithAppStoreUserAgent)
-			if status == http.StatusNotFound {
-				return buserr.New("ErrAppVersionUnavailable")
+			for i, candidateURL := range composeURLs {
+				timeout := constant.TimeOut20s
+				if i < len(composeURLs)-1 {
+					timeout = 10
+				}
+				status, content, err = req_helper.HandleRequest(candidateURL, http.MethodGet, timeout, req_helper.WithAppStoreUserAgent)
+				if err == nil {
+					markActiveAppRepoFromURL(candidateURL)
+					break
+				}
+				if status == http.StatusNotFound {
+					return buserr.New("ErrAppVersionUnavailable")
+				}
 			}
 		}
 	}

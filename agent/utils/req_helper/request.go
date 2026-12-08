@@ -17,6 +17,7 @@ import (
 	"github.com/qq563778000-lgtm/zhi-ops/agent/buserr"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/global"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/encrypt"
+	"gorm.io/gorm"
 )
 
 func HandleGet(url string) (*http.Response, error) {
@@ -170,45 +171,68 @@ var ErrProxyRequired = errors.New("runtime environment requires a configured pro
 // LoadRuntimeProxyURL reads and validates local configuration without creating an HTTP client.
 // A nil URL preserves the default network behavior in the global environment.
 func LoadRuntimeProxyURL() (*url.URL, error) {
+	var firstErr error
+	for _, db := range []*gorm.DB{global.DB, global.CoreDB} {
+		if db == nil {
+			continue
+		}
+		address, resolved, err := loadRuntimeProxyURLFromDB(db)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if resolved {
+			return address, nil
+		}
+	}
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	return nil, ErrProxyRequired
+}
+
+func loadRuntimeProxyURLFromDB(db *gorm.DB) (*url.URL, bool, error) {
 	var rows []model.Setting
-	if err := global.DB.Where("key IN ?", []string{"Edition", "ProxyType", "ProxyUrl", "ProxyPort", "ProxyUser", "ProxyPasswd"}).Find(&rows).Error; err != nil {
-		return nil, err
+	if err := db.Where("key IN ?", []string{"Edition", "ProxyType", "ProxyUrl", "ProxyPort", "ProxyUser", "ProxyPasswd"}).Find(&rows).Error; err != nil {
+		return nil, false, err
 	}
 	settings := make(map[string]string, len(rows))
 	for _, row := range rows {
 		settings[row.Key] = row.Value
 	}
 	if settings["Edition"] == "intl" {
-		return nil, nil
+		return nil, true, nil
 	}
 	kind, host, port := settings["ProxyType"], strings.TrimSpace(settings["ProxyUrl"]), settings["ProxyPort"]
 	if kind == "" || kind == "close" || host == "" || port == "" {
-		return nil, ErrProxyRequired
+		return nil, false, nil
 	}
 	if kind != "http" && kind != "https" && kind != "socks5" {
-		return nil, ErrProxyRequired
+		return nil, false, nil
 	}
 	number, err := strconv.Atoi(port)
 	if err != nil || number < 1 || number > 65535 {
-		return nil, ErrProxyRequired
+		return nil, false, nil
 	}
 	if !strings.Contains(host, "://") {
 		host = kind + "://" + host
 	}
 	address, err := url.Parse(host)
 	if err != nil || address.Scheme != kind || address.Hostname() == "" || address.User != nil || address.RawQuery != "" || address.Fragment != "" || (address.Path != "" && address.Path != "/") {
-		return nil, ErrProxyRequired
+		return nil, false, nil
 	}
 	address.Host = net.JoinHostPort(address.Hostname(), port)
 	address.Path = ""
 	if settings["ProxyUser"] != "" {
 		password, err := encrypt.StringDecrypt(settings["ProxyPasswd"])
 		if err != nil {
-			return nil, ErrProxyRequired
+			return nil, false, nil
 		}
 		address.User = url.UserPassword(settings["ProxyUser"], password)
 	}
-	return address, nil
+	return address, true, nil
 }
 
 // NewRuntimeHTTPClient builds a client for requests using the validated runtime proxy configuration.

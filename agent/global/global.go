@@ -84,11 +84,55 @@ const (
 	AppRepoHostCN     = "raw.githubusercontent.com"
 	AppRepoHostIntl   = "github.com"
 	DefaultAppRepoURL = "https://raw.githubusercontent.com/qq563778000-lgtm/zhi-ops-appstore/dist"
+	MirrorAppRepoURL  = "https://cdn.jsdelivr.net/gh/qq563778000-lgtm/zhi-ops-appstore@dist"
+)
+
+var (
+	appRepoMu        sync.RWMutex
+	activeAppRepoURL string
 )
 
 func AppRepoURL() string {
 	if custom := strings.TrimSpace(os.Getenv("ZHIOPS_APP_REPO_URL")); custom != "" {
 		return strings.TrimRight(custom, "/")
 	}
+	appRepoMu.RLock()
+	active := activeAppRepoURL
+	appRepoMu.RUnlock()
+	if active != "" {
+		return active
+	}
 	return DefaultAppRepoURL
+}
+
+func SetActiveAppRepoURL(repoURL string) {
+	if strings.TrimSpace(os.Getenv("ZHIOPS_APP_REPO_URL")) != "" {
+		return
+	}
+	normalized := strings.TrimRight(strings.TrimSpace(repoURL), "/")
+	if normalized == "" {
+		return
+	}
+	appRepoMu.Lock()
+	activeAppRepoURL = normalized
+	appRepoMu.Unlock()
+}
+
+func ResetActiveAppRepoURL() {
+	appRepoMu.Lock()
+	activeAppRepoURL = ""
+	appRepoMu.Unlock()
+}
+
+func AppRepoCandidates() []string {
+	if custom := strings.TrimSpace(os.Getenv("ZHIOPS_APP_REPO_URL")); custom != "" {
+		return []string{strings.TrimRight(custom, "/")}
+	}
+	appRepoMu.RLock()
+	active := activeAppRepoURL
+	appRepoMu.RUnlock()
+	if active == MirrorAppRepoURL {
+		return []string{MirrorAppRepoURL, DefaultAppRepoURL}
+	}
+	return []string{DefaultAppRepoURL, MirrorAppRepoURL}
 }

@@ -70,7 +70,8 @@ func Run() {
 	if _, err := global.Cron.AddJob(appSyncSchedule, job.NewContainerImageCheckUpdateJob()); err != nil {
 		global.LOG.Errorf("cannot add container image update cron job: %v", err)
 	}
-	if _, err := global.Cron.AddJob(appSyncSchedule, job.NewAppStoreJob()); err != nil {
+	appStoreCron := fmt.Sprintf("%d */6 * * *", minuteRand.Int64())
+	if _, err := global.Cron.AddJob(appStoreCron, job.NewAppStoreJob()); err != nil {
 		global.LOG.Errorf("can not add  appstore corn job: %s", err.Error())
 	}
 	if _, err := global.Cron.AddJob("0 3 */31 * *", job.NewBackupJob()); err != nil {

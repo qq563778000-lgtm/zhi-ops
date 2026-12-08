@@ -17,6 +17,7 @@ import (
 	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/encrypt"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/xpack/providers"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 type multiNodeHelper struct{}
@@ -67,34 +68,51 @@ func (m *multiNodeHelper) LoadRequestTransport() *http.Transport {
 }
 
 func loadTransportProxy() func(*http.Request) (*url.URL, error) {
-	if global.DB != nil {
-		var rows []model.Setting
-		if err := global.DB.Where("key IN ?", []string{"ProxyType", "ProxyUrl", "ProxyPort", "ProxyUser", "ProxyPasswd"}).Find(&rows).Error; err == nil {
-			settings := make(map[string]string, len(rows))
-			for _, row := range rows {
-				settings[row.Key] = row.Value
-			}
-			kind, host, port := settings["ProxyType"], strings.TrimSpace(settings["ProxyUrl"]), strings.TrimSpace(settings["ProxyPort"])
-			if (kind == "http" || kind == "https" || kind == "socks5") && host != "" && port != "" {
-				if number, err := strconv.Atoi(port); err == nil && number >= 1 && number <= 65535 {
-					if !strings.Contains(host, "://") {
-						host = kind + "://" + host
-					}
-					if address, err := url.Parse(host); err == nil && address.Scheme == kind && address.Hostname() != "" && address.User == nil && address.RawQuery == "" && address.Fragment == "" && (address.Path == "" || address.Path == "/") {
-						address.Host = net.JoinHostPort(address.Hostname(), port)
-						address.Path = ""
-						if settings["ProxyUser"] != "" {
-							if password, err := encrypt.StringDecrypt(settings["ProxyPasswd"]); err == nil {
-								address.User = url.UserPassword(settings["ProxyUser"], password)
-							}
-						}
-						return http.ProxyURL(address)
-					}
-				}
-			}
+	for _, db := range []*gorm.DB{global.DB, global.CoreDB} {
+		if proxy := loadTransportProxyFromDB(db); proxy != nil {
+			return proxy
 		}
 	}
 	return http.ProxyFromEnvironment
+}
+
+func loadTransportProxyFromDB(db *gorm.DB) func(*http.Request) (*url.URL, error) {
+	if db == nil {
+		return nil
+	}
+	var rows []model.Setting
+	if err := db.Where("key IN ?", []string{"ProxyType", "ProxyUrl", "ProxyPort", "ProxyUser", "ProxyPasswd"}).Find(&rows).Error; err != nil {
+		return nil
+	}
+	settings := make(map[string]string, len(rows))
+	for _, row := range rows {
+		settings[row.Key] = row.Value
+	}
+	kind, host, port := settings["ProxyType"], strings.TrimSpace(settings["ProxyUrl"]), strings.TrimSpace(settings["ProxyPort"])
+	if (kind != "http" && kind != "https" && kind != "socks5") || host == "" || port == "" {
+		return nil
+	}
+	number, err := strconv.Atoi(port)
+	if err != nil || number < 1 || number > 65535 {
+		return nil
+	}
+	if !strings.Contains(host, "://") {
+		host = kind + "://" + host
+	}
+	address, err := url.Parse(host)
+	if err != nil || address.Scheme != kind || address.Hostname() == "" || address.User != nil || address.RawQuery != "" || address.Fragment != "" || (address.Path != "" && address.Path != "/") {
+		return nil
+	}
+	address.Host = net.JoinHostPort(address.Hostname(), port)
+	address.Path = ""
+	if settings["ProxyUser"] != "" {
+		password, err := encrypt.StringDecrypt(settings["ProxyPasswd"])
+		if err != nil {
+			return nil
+		}
+		address.User = url.UserPassword(settings["ProxyUser"], password)
+	}
+	return http.ProxyURL(address)
 }
 
 func (m *multiNodeHelper) ValidateCertificate(c *gin.Context) bool {
