@@ -4,13 +4,20 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/qq563778000-lgtm/zhi-ops/agent/app/dto"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/app/model"
@@ -101,6 +108,52 @@ func TestRewriteAppRepoURL(t *testing.T) {
 	})
 }
 
+func newMirrorFailoverTLSServer(t *testing.T, handler http.Handler) (*httptest.Server, *x509.CertPool) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		KeyUsage:              x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		DNSNames: []string{
+			global.AppRepoHostCN,
+			"gh-proxy.org",
+			"cdn.gh-proxy.org",
+			"gh-proxy.com",
+			"edgeone.gh-proxy.org",
+			"wget.la",
+		},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(cert)
+
+	server := httptest.NewUnstartedServer(handler)
+	server.TLS = &tls.Config{
+		Certificates: []tls.Certificate{{
+			Certificate: [][]byte{der},
+			PrivateKey:  key,
+		}},
+	}
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	return server, pool
+}
+
 func TestAppRepoMirrorFailoverSkipsInvalidAndBlockedMirrors(t *testing.T) {
 	db := iconSyncDB(t)
 	if err := db.Create(&model.App{
@@ -133,7 +186,7 @@ func TestAppRepoMirrorFailoverSkipsInvalidAndBlockedMirrors(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server, pool := newMirrorFailoverTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Host == global.AppRepoHostCN:
 			w.WriteHeader(http.StatusBadGateway)
@@ -150,12 +203,12 @@ func TestAppRepoMirrorFailoverSkipsInvalidAndBlockedMirrors(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
-	t.Cleanup(server.Close)
 
-	transport := server.Client().Transport.(*http.Transport).Clone()
-	transport.TLSClientConfig.InsecureSkipVerify = true
-	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+	transport := &http.Transport{
+		TLSClientConfig: &tls.Config{RootCAs: pool},
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+		},
 	}
 	oldProvider := xpack.MultiNodeProvider
 	xpack.MultiNodeProvider = iconSyncTransport{MultiNodeProvider: oldProvider, transport: transport}
@@ -178,4 +231,3 @@ func TestAppRepoMirrorFailoverSkipsInvalidAndBlockedMirrors(t *testing.T) {
 		t.Fatalf("expected getAppList failover to cdn.gh-proxy.org, got %q", got)
 	}
 }
-
