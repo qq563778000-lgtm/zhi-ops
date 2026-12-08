@@ -996,30 +996,36 @@ func (a AppService) GetAppUpdate() (*response.AppUpdateRes, error) {
 	}
 
 	var (
-		versionRes []byte
-		err        error
+		versionRes   []byte
+		lastModified int
+		errs         []string
+		err          error
 	)
 	candidates := global.AppRepoCandidates()
 	for i, baseURL := range candidates {
 		versionUrl := fmt.Sprintf("%s/%s/zhiops.json.version.txt", baseURL, global.CONF.Base.Mode)
 		timeout := constant.TimeOut20s
 		if i < len(candidates)-1 {
-			timeout = 10
+			timeout = 6
 		}
 		_, versionRes, err = req_helper.HandleRequest(versionUrl, http.MethodGet, timeout, req_helper.WithAppStoreUserAgent)
-		if err == nil {
-			global.SetActiveAppRepoURL(baseURL)
-			break
+		if err != nil {
+			global.LOG.Warnf("[AppStore] check update from %s failed: %v", versionUrl, err)
+			errs = append(errs, fmt.Sprintf("%s (%v)", versionUrl, err))
+			continue
 		}
-		global.LOG.Warnf("[AppStore] check update from %s failed: %v", versionUrl, err)
+		lastModifiedStr := strings.TrimSpace(string(versionRes))
+		lastModified, err = strconv.Atoi(lastModifiedStr)
+		if err != nil {
+			global.LOG.Warnf("[AppStore] check update from %s returned invalid version %q: %v", versionUrl, lastModifiedStr, err)
+			errs = append(errs, fmt.Sprintf("%s (invalid version: %v)", versionUrl, err))
+			continue
+		}
+		global.SetActiveAppRepoURL(baseURL)
+		break
 	}
 	if err != nil {
-		return nil, err
-	}
-	lastModifiedStr := strings.TrimSpace(string(versionRes))
-	lastModified, err := strconv.Atoi(lastModifiedStr)
-	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("check app store update failed across %d endpoints: %s", len(candidates), strings.Join(errs, "; "))
 	}
 	setting, err := NewISettingService().GetSettingInfo()
 	if err != nil {
@@ -1075,7 +1081,7 @@ func getAppFromRepoWithTimeout(downloadPath string, timeout int) error {
 
 func getAppList() (*dto.AppList, error) {
 	candidates := global.AppRepoCandidates()
-	var lastErr error
+	var errs []string
 	for i, baseURL := range candidates {
 		timeout := constant.TimeOut5m
 		if i < len(candidates)-1 {
@@ -1083,14 +1089,20 @@ func getAppList() (*dto.AppList, error) {
 		}
 		downloadURL := fmt.Sprintf("%s/%s/zhiops.json.zip", baseURL, global.CONF.Base.Mode)
 		if err := getAppFromRepoWithTimeout(downloadURL, timeout); err != nil {
-			lastErr = err
+			errs = append(errs, fmt.Sprintf("%s (%v)", downloadURL, err))
 			global.LOG.Warnf("[AppStore] download app list from %s failed: %v", downloadURL, err)
 			continue
 		}
+		list, err := readAppList()
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s (parse zhiops.json: %v)", downloadURL, err))
+			global.LOG.Warnf("[AppStore] parse app list from %s failed: %v", downloadURL, err)
+			continue
+		}
 		global.SetActiveAppRepoURL(baseURL)
-		return readAppList()
+		return list, nil
 	}
-	return nil, lastErr
+	return nil, fmt.Errorf("download app list failed across %d endpoints: %s", len(candidates), strings.Join(errs, "; "))
 }
 
 func readAppList() (*dto.AppList, error) {

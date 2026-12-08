@@ -81,15 +81,25 @@ func ResourceURL() string {
 }
 
 const (
-	AppRepoHostCN     = "raw.githubusercontent.com"
-	AppRepoHostIntl   = "github.com"
-	DefaultAppRepoURL = "https://raw.githubusercontent.com/qq563778000-lgtm/zhi-ops-appstore/dist"
-	MirrorAppRepoURL  = "https://cdn.jsdelivr.net/gh/qq563778000-lgtm/zhi-ops-appstore@dist"
+	AppRepoHostCN          = "raw.githubusercontent.com"
+	AppRepoHostIntl        = "github.com"
+	DefaultAppRepoURL      = "https://raw.githubusercontent.com/qq563778000-lgtm/zhi-ops-appstore/dist"
+	MirrorAppRepoURL       = "https://gh-proxy.org/https://raw.githubusercontent.com/qq563778000-lgtm/zhi-ops-appstore/dist"
+	LegacyMirrorAppRepoURL = "https://cdn.jsdelivr.net/gh/qq563778000-lgtm/zhi-ops-appstore@dist"
 )
 
 var (
 	appRepoMu        sync.RWMutex
 	activeAppRepoURL string
+
+	defaultAppRepoMirrors = []string{
+		DefaultAppRepoURL,
+		MirrorAppRepoURL,
+		"https://cdn.gh-proxy.org/https://raw.githubusercontent.com/qq563778000-lgtm/zhi-ops-appstore/dist",
+		"https://gh-proxy.com/https://raw.githubusercontent.com/qq563778000-lgtm/zhi-ops-appstore/dist",
+		"https://edgeone.gh-proxy.org/https://raw.githubusercontent.com/qq563778000-lgtm/zhi-ops-appstore/dist",
+		"https://wget.la/https://raw.githubusercontent.com/qq563778000-lgtm/zhi-ops-appstore/dist",
+	}
 )
 
 func AppRepoURL() string {
@@ -124,6 +134,13 @@ func ResetActiveAppRepoURL() {
 	appRepoMu.Unlock()
 }
 
+func KnownAppRepoURLs() []string {
+	urls := make([]string, 0, len(defaultAppRepoMirrors)+1)
+	urls = append(urls, defaultAppRepoMirrors...)
+	urls = append(urls, LegacyMirrorAppRepoURL)
+	return urls
+}
+
 func AppRepoCandidates() []string {
 	if custom := strings.TrimSpace(os.Getenv("ZHIOPS_APP_REPO_URL")); custom != "" {
 		return []string{strings.TrimRight(custom, "/")}
@@ -131,8 +148,19 @@ func AppRepoCandidates() []string {
 	appRepoMu.RLock()
 	active := activeAppRepoURL
 	appRepoMu.RUnlock()
-	if active == MirrorAppRepoURL {
-		return []string{MirrorAppRepoURL, DefaultAppRepoURL}
+
+	candidates := make([]string, 0, len(defaultAppRepoMirrors)+1)
+	seen := make(map[string]struct{}, len(defaultAppRepoMirrors)+1)
+	if active != "" {
+		candidates = append(candidates, active)
+		seen[active] = struct{}{}
 	}
-	return []string{DefaultAppRepoURL, MirrorAppRepoURL}
+	for _, item := range defaultAppRepoMirrors {
+		if _, ok := seen[item]; ok {
+			continue
+		}
+		seen[item] = struct{}{}
+		candidates = append(candidates, item)
+	}
+	return candidates
 }

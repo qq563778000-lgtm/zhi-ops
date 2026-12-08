@@ -966,7 +966,7 @@ func rewriteAppRepoURL(rawURL string) string {
 	if repoURL == "" {
 		return rawURL
 	}
-	for _, prefix := range []string{global.DefaultAppRepoURL, global.MirrorAppRepoURL} {
+	for _, prefix := range global.KnownAppRepoURLs() {
 		if prefix == "" || prefix == repoURL {
 			continue
 		}
@@ -987,7 +987,7 @@ func appRepoRequestURLs(rawURL string) []string {
 		return []string{primary}
 	}
 	var suffix string
-	for _, prefix := range []string{global.DefaultAppRepoURL, global.MirrorAppRepoURL} {
+	for _, prefix := range global.KnownAppRepoURLs() {
 		if strings.HasPrefix(primary, prefix+"/") {
 			suffix = strings.TrimPrefix(primary, prefix)
 			break
@@ -1010,7 +1010,10 @@ func appRepoRequestURLs(rawURL string) []string {
 }
 
 func markActiveAppRepoFromURL(requestURL string) {
-	for _, base := range []string{global.DefaultAppRepoURL, global.MirrorAppRepoURL} {
+	for _, base := range global.KnownAppRepoURLs() {
+		if base == global.LegacyMirrorAppRepoURL {
+			continue
+		}
 		if requestURL == base || strings.HasPrefix(requestURL, base+"/") {
 			global.SetActiveAppRepoURL(base)
 			return

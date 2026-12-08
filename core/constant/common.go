@@ -57,6 +57,8 @@ var WebUrlMap = map[string]struct{}{
 	"/apps/upgrade":   {},
 	"/apps/setting":   {},
 
+	"/ecosystem": {},
+
 	"/ai/ollama":                {},
 	"/ai/model-services":        {},
 	"/ai/vllm":                  {},
@@ -115,6 +117,7 @@ var WebUrlMap = map[string]struct{}{
 	"/hosts":                  {},
 	"/hosts/files":            {},
 	"/hosts/monitor/monitor":  {},
+	"/hosts/monitor/export":   {},
 	"/hosts/monitor/setting":  {},
 	"/hosts/firewall/rules":   {},
 	"/hosts/firewall/forward": {},
@@ -162,6 +165,7 @@ var WebUrlMap = map[string]struct{}{
 	"/websites":                  {},
 	"/websites/templates":        {},
 	"/websites/ssl":              {},
+	"/websites/dns-record":       {},
 	"/websites/ssl/ca":           {},
 	"/websites/ssl/acme-account": {},
 	"/websites/ssl/dns-account":  {},
