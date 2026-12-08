@@ -10,6 +10,8 @@ export const OS_MSG = {
     SYNC_THEME: 'zhi-os:sync-theme',
     NODE_CHANGED: 'zhi-os:node-changed',
     AUTH_EXPIRED: 'zhi-os:auth-expired',
+    SYNC_ECOSYSTEM: 'zhi-os:sync-ecosystem',
+    OPEN_CUSTOM_APP: 'zhi-os:open-custom-app',
 } as const;
 
 export function isOsEmbeddedWindow(route?: RouteLocationNormalizedLoaded): boolean {

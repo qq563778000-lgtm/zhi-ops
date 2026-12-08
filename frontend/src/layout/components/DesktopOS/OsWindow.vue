@@ -43,9 +43,6 @@
             <div class="os-win-title">
                 <OsAppIcon :icon-key="win.iconKey" :remote-icon="win.remoteIcon" size="xs" />
                 <span class="os-win-title-text">{{ win.title }}</span>
-                <span v-if="win.currentPath && !win.isExternal" class="os-win-path font-mono-num">
-                    {{ cleanDisplayPath }}
-                </span>
             </div>
 
             <div class="os-win-actions" @mousedown.stop>
@@ -140,8 +137,6 @@ const desktopStore = DesktopStore();
 const iframeRef = ref<HTMLIFrameElement>();
 const iframeLoading = ref(true);
 const interacting = ref(false);
-
-const cleanDisplayPath = computed(() => stripOsWindowQuery(props.win.currentPath));
 
 const windowStyle = computed(() => {
     if (props.win.maximized) {

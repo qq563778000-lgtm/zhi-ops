@@ -54,7 +54,7 @@
                                             {{ item.subtitle }}
                                         </span>
                                     </span>
-                                    <span class="zhi-palette-item-path font-mono-num">{{ item.path }}</span>
+                                    <el-icon class="zhi-palette-item-arrow"><ArrowRight /></el-icon>
                                 </button>
                             </div>
 

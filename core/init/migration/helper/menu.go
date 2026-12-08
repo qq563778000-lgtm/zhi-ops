@@ -95,6 +95,7 @@ func LoadMenus() string {
 	item := []dto.ShowMenu{
 		{ID: "1", Disabled: true, Title: "menu.home", IsShow: true, Label: "Home-Menu", Path: "/", Sort: 100},
 		{ID: "2", Disabled: true, Title: "menu.apps", IsShow: true, Label: "App-Menu", Path: "/apps/all", Sort: 200},
+		{ID: "14", Disabled: false, Title: "menu.ecosystem", IsShow: true, Label: "Ecosystem-Menu", Path: "/ecosystem", Sort: 250},
 		{ID: "3", Disabled: false, Title: "menu.aiTools", IsShow: true, Label: "AI-Menu", Path: "/ai/vllm/models", Sort: 300,
 			Children: []dto.ShowMenu{
 				{ID: "43", Disabled: false, Title: "aiTools.gpu.gpu", IsShow: true, Label: "GPU", Path: "/ai/gpu", Sort: 10},
@@ -139,6 +140,7 @@ func MenuSort() []dto.MenuLabelSort {
 	var MenuLabelsWithSort = []dto.MenuLabelSort{
 		{Label: "Home-Menu", Sort: 100},
 		{Label: "App-Menu", Sort: 200},
+		{Label: "Ecosystem-Menu", Sort: 250},
 		{Label: "AI-Menu", Sort: 300},
 		{Label: "GPU", Sort: 10},
 		{Label: "OllamaModels", Sort: 25},

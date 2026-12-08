@@ -352,6 +352,7 @@ export namespace Container {
         createTime: string;
         containerID: string;
         state: string;
+        ports?: string[];
     }
     export interface ComposeCreate {
         taskID: string;

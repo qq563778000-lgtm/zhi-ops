@@ -6,6 +6,10 @@ import { hasRouteAccess } from '@/utils/rbac';
 import { appendOsWindowQuery } from '@/utils/os-bridge';
 import GlobalStore from './global';
 
+export type DesktopLayoutMode = 'left-column' | 'top-row' | 'center-grid' | 'right-column';
+export type DesktopIconSize = 'sm' | 'md' | 'lg';
+export type DesktopSortMode = 'default' | 'name' | 'category';
+
 export interface OSAppDef {
     id: string;
     titleKey?: string;
@@ -17,9 +21,20 @@ export interface OSAppDef {
     defaultWidth?: number;
     defaultHeight?: number;
     isExternal?: boolean;
+    openInNewTab?: boolean;
     xpackOnly?: boolean;
     subtitleKey?: string;
     port?: string;
+    sourceType?: 'core' | 'ecosystem' | 'appstore' | 'custom';
+    status?: string;
+}
+
+export interface CustomWebAppDef {
+    id: string;
+    title: string;
+    path: string;
+    iconKey: string;
+    openInNewTab?: boolean;
 }
 
 export interface OSWindow {
@@ -105,13 +120,14 @@ export const WALLPAPER_PRESETS: WallpaperPreset[] = [
 
 export const CORE_DESKTOP_APPS: OSAppDef[] = [
     {
-        id: 'monitor',
-        titleKey: 'menu.monitor',
-        path: '/hosts/monitor/monitor',
-        iconKey: 'monitor',
-        category: 'system',
-        defaultWidth: 1120,
-        defaultHeight: 700,
+        id: 'ecosystem',
+        titleKey: 'menu.ecosystem',
+        path: '/ecosystem',
+        iconKey: 'ecosystem',
+        category: 'infra',
+        defaultWidth: 1200,
+        defaultHeight: 760,
+        sourceType: 'core',
     },
     {
         id: 'files',
@@ -121,6 +137,7 @@ export const CORE_DESKTOP_APPS: OSAppDef[] = [
         category: 'system',
         defaultWidth: 1160,
         defaultHeight: 720,
+        sourceType: 'core',
     },
     {
         id: 'appstore',
@@ -130,6 +147,7 @@ export const CORE_DESKTOP_APPS: OSAppDef[] = [
         category: 'ops',
         defaultWidth: 1180,
         defaultHeight: 740,
+        sourceType: 'core',
     },
     {
         id: 'containers',
@@ -139,6 +157,7 @@ export const CORE_DESKTOP_APPS: OSAppDef[] = [
         category: 'infra',
         defaultWidth: 1180,
         defaultHeight: 730,
+        sourceType: 'core',
     },
     {
         id: 'websites',
@@ -148,6 +167,7 @@ export const CORE_DESKTOP_APPS: OSAppDef[] = [
         category: 'ops',
         defaultWidth: 1140,
         defaultHeight: 710,
+        sourceType: 'core',
     },
     {
         id: 'databases',
@@ -157,6 +177,17 @@ export const CORE_DESKTOP_APPS: OSAppDef[] = [
         category: 'infra',
         defaultWidth: 1140,
         defaultHeight: 710,
+        sourceType: 'core',
+    },
+    {
+        id: 'monitor',
+        titleKey: 'menu.monitor',
+        path: '/hosts/monitor/monitor',
+        iconKey: 'monitor',
+        category: 'system',
+        defaultWidth: 1120,
+        defaultHeight: 700,
+        sourceType: 'core',
     },
     {
         id: 'terminal',
@@ -166,60 +197,7 @@ export const CORE_DESKTOP_APPS: OSAppDef[] = [
         category: 'system',
         defaultWidth: 1060,
         defaultHeight: 660,
-    },
-    {
-        id: 'cronjobs',
-        titleKey: 'menu.cronjob',
-        path: '/cronjobs/cronjob',
-        iconKey: 'cronjobs',
-        category: 'ops',
-        defaultWidth: 1080,
-        defaultHeight: 680,
-    },
-    {
-        id: 'firewall',
-        titleKey: 'menu.firewall',
-        path: '/hosts/firewall/rules',
-        iconKey: 'firewall',
-        category: 'system',
-        defaultWidth: 1100,
-        defaultHeight: 690,
-    },
-    {
-        id: 'disk',
-        titleKey: 'menu.disk',
-        path: '/hosts/disk',
-        iconKey: 'disk',
-        category: 'system',
-        defaultWidth: 1080,
-        defaultHeight: 680,
-    },
-    {
-        id: 'ai',
-        titleKey: 'menu.ai',
-        path: '/ai/agents/agent',
-        iconKey: 'ai',
-        category: 'ai',
-        defaultWidth: 1140,
-        defaultHeight: 710,
-    },
-    {
-        id: 'toolbox',
-        titleKey: 'menu.toolbox',
-        path: '/toolbox/device',
-        iconKey: 'toolbox',
-        category: 'system',
-        defaultWidth: 1080,
-        defaultHeight: 680,
-    },
-    {
-        id: 'logs',
-        titleKey: 'menu.logs',
-        path: '/logs/operation',
-        iconKey: 'logs',
-        category: 'system',
-        defaultWidth: 1100,
-        defaultHeight: 690,
+        sourceType: 'core',
     },
     {
         id: 'settings',
@@ -229,6 +207,157 @@ export const CORE_DESKTOP_APPS: OSAppDef[] = [
         category: 'system',
         defaultWidth: 1080,
         defaultHeight: 700,
+        sourceType: 'core',
+    },
+    {
+        id: 'ai',
+        titleKey: 'aiTools.agents.agent',
+        path: '/ai/agents/agent',
+        iconKey: 'ai',
+        category: 'ai',
+        defaultWidth: 1140,
+        defaultHeight: 710,
+        sourceType: 'core',
+    },
+    {
+        id: 'ai-ollama',
+        titleKey: 'aiTools.model.ollamaManagement',
+        path: '/ai/ollama',
+        iconKey: 'ollama',
+        category: 'ai',
+        defaultWidth: 1140,
+        defaultHeight: 710,
+        sourceType: 'core',
+    },
+    {
+        id: 'ai-gpu',
+        titleKey: 'aiTools.gpu.gpu',
+        path: '/ai/gpu/current',
+        iconKey: 'gpu',
+        category: 'ai',
+        defaultWidth: 1120,
+        defaultHeight: 700,
+        sourceType: 'core',
+    },
+    {
+        id: 'ai-mcp',
+        titleKey: 'menu.mcp',
+        path: '/ai/mcp',
+        iconKey: 'mcp',
+        category: 'ai',
+        defaultWidth: 1120,
+        defaultHeight: 700,
+        sourceType: 'core',
+    },
+    {
+        id: 'process',
+        titleKey: 'menu.processManage',
+        path: '/hosts/process/process',
+        iconKey: 'process',
+        category: 'system',
+        defaultWidth: 1120,
+        defaultHeight: 700,
+        sourceType: 'core',
+    },
+    {
+        id: 'network',
+        titleKey: 'networkManage.title',
+        path: '/hosts/network',
+        iconKey: 'network',
+        category: 'system',
+        defaultWidth: 1100,
+        defaultHeight: 690,
+        sourceType: 'core',
+    },
+    {
+        id: 'ssh',
+        titleKey: 'menu.ssh',
+        path: '/hosts/ssh/ssh',
+        iconKey: 'ssh',
+        category: 'system',
+        defaultWidth: 1080,
+        defaultHeight: 680,
+        sourceType: 'core',
+    },
+    {
+        id: 'firewall',
+        titleKey: 'menu.firewall',
+        path: '/hosts/firewall/rules',
+        iconKey: 'firewall',
+        category: 'ops',
+        defaultWidth: 1100,
+        defaultHeight: 690,
+        sourceType: 'core',
+    },
+    {
+        id: 'disk',
+        titleKey: 'menu.disk',
+        path: '/hosts/disk',
+        iconKey: 'disk',
+        category: 'system',
+        defaultWidth: 1080,
+        defaultHeight: 680,
+        sourceType: 'core',
+    },
+    {
+        id: 'ssl',
+        titleKey: 'menu.ssl',
+        path: '/websites/ssl',
+        iconKey: 'ssl',
+        category: 'ops',
+        defaultWidth: 1120,
+        defaultHeight: 700,
+        sourceType: 'core',
+    },
+    {
+        id: 'cronjobs',
+        titleKey: 'menu.cronjob',
+        path: '/cronjobs/cronjob',
+        iconKey: 'cronjobs',
+        category: 'ops',
+        defaultWidth: 1080,
+        defaultHeight: 680,
+        sourceType: 'core',
+    },
+    {
+        id: 'supervisor',
+        titleKey: 'menu.supervisor',
+        path: '/toolbox/supervisor',
+        iconKey: 'supervisor',
+        category: 'ops',
+        defaultWidth: 1080,
+        defaultHeight: 680,
+        sourceType: 'core',
+    },
+    {
+        id: 'fail2ban',
+        title: 'Fail2Ban',
+        path: '/toolbox/fail2ban',
+        iconKey: 'security',
+        category: 'ops',
+        defaultWidth: 1080,
+        defaultHeight: 680,
+        sourceType: 'core',
+    },
+    {
+        id: 'toolbox',
+        titleKey: 'menu.toolbox',
+        path: '/toolbox/device',
+        iconKey: 'toolbox',
+        category: 'system',
+        defaultWidth: 1080,
+        defaultHeight: 680,
+        sourceType: 'core',
+    },
+    {
+        id: 'logs',
+        titleKey: 'menu.logs',
+        path: '/logs/operation',
+        iconKey: 'logs',
+        category: 'system',
+        defaultWidth: 1100,
+        defaultHeight: 690,
+        sourceType: 'core',
     },
     {
         id: 'vm',
@@ -239,6 +368,7 @@ export const CORE_DESKTOP_APPS: OSAppDef[] = [
         defaultWidth: 1140,
         defaultHeight: 710,
         xpackOnly: true,
+        sourceType: 'core',
     },
     {
         id: 'nodes',
@@ -249,20 +379,27 @@ export const CORE_DESKTOP_APPS: OSAppDef[] = [
         defaultWidth: 1140,
         defaultHeight: 710,
         xpackOnly: true,
+        sourceType: 'core',
     },
 ];
 
-const DEFAULT_PINNED_IDS = [
+// Built-in Dock defaults: Files, Terminal, Settings (Launchpad + Show Desktop are always fixed on the left)
+export const DEFAULT_PINNED_IDS = ['files', 'terminal', 'settings'];
+
+// Default curated desktop workspace icons (Dock built-ins like terminal/settings stay in Dock to avoid clutter)
+export const DEFAULT_DESKTOP_IDS = [
+    'ecosystem',
     'files',
     'appstore',
     'containers',
     'websites',
     'databases',
     'monitor',
-    'terminal',
-    'settings',
+    'ai',
+    'vm',
 ];
 
+const CURRENT_SCHEMA_VERSION = 2;
 const TOPBAR_HEIGHT = 36;
 const DOCK_RESERVE = 84;
 
@@ -289,27 +426,94 @@ export function canAccessOsApp(app: OSAppDef): boolean {
     return hasRouteAccess(resolved);
 }
 
+const CATEGORY_ORDER: Record<OSAppDef['category'], number> = {
+    infra: 1,
+    system: 2,
+    ops: 3,
+    ai: 4,
+    webapp: 5,
+};
+
 export const DesktopStore = defineStore('DesktopState', {
     state: () => ({
+        schemaVersion: CURRENT_SCHEMA_VERSION,
         wallpaperId: 'aurora-teal',
         customWallpaper: '',
         showWidgets: true,
         openOnSingleClick: true,
+        desktopLayout: 'left-column' as DesktopLayoutMode,
+        desktopIconSize: 'md' as DesktopIconSize,
+        desktopSortMode: 'default' as DesktopSortMode,
         pinnedAppIds: [...DEFAULT_PINNED_IDS] as string[],
+        desktopAppIds: [...DEFAULT_DESKTOP_IDS] as string[],
+        hiddenDynamicDesktopIds: [] as string[],
+        customWebApps: [] as CustomWebAppDef[],
+        ecosystemWebApps: [] as OSAppDef[],
         installedWebApps: [] as OSAppDef[],
         windows: [] as OSWindow[],
         activeWindowId: '',
         maxZIndex: 200,
         launchpadOpen: false,
         personalizeOpen: false,
+        customAppModalOpen: false,
+        editingCustomApp: null as CustomWebAppDef | null,
         locked: false,
     }),
     getters: {
         systemApps(): OSAppDef[] {
             return CORE_DESKTOP_APPS.filter((app) => canAccessOsApp(app));
         },
+        customOsApps(): OSAppDef[] {
+            return this.customWebApps.map((item) => ({
+                id: item.id,
+                title: item.title,
+                path: item.path,
+                iconKey: item.iconKey || 'webapp-custom',
+                category: 'webapp',
+                isExternal: true,
+                openInNewTab: Boolean(item.openInNewTab),
+                defaultWidth: 1200,
+                defaultHeight: 760,
+                sourceType: 'custom',
+            }));
+        },
         allApps(): OSAppDef[] {
-            return [...this.systemApps, ...this.installedWebApps];
+            const seen = new Set<string>();
+            const list: OSAppDef[] = [];
+            for (const app of [
+                ...this.systemApps,
+                ...this.ecosystemWebApps,
+                ...this.installedWebApps,
+                ...this.customOsApps,
+            ]) {
+                if (!seen.has(app.id)) {
+                    seen.add(app.id);
+                    list.push(app);
+                }
+            }
+            return list;
+        },
+        desktopApps(): OSAppDef[] {
+            const desktopCoreSet = new Set(this.desktopAppIds);
+            const hiddenDynSet = new Set(this.hiddenDynamicDesktopIds);
+            const list = this.allApps.filter((app) => {
+                if (app.sourceType === 'core' || !app.sourceType) {
+                    return desktopCoreSet.has(app.id);
+                }
+                return !hiddenDynSet.has(app.id);
+            });
+            if (this.desktopSortMode === 'name') {
+                return [...list].sort((a, b) => resolveAppTitle(a).localeCompare(resolveAppTitle(b)));
+            }
+            if (this.desktopSortMode === 'category') {
+                return [...list].sort((a, b) => {
+                    const ca = CATEGORY_ORDER[a.category] ?? 99;
+                    const cb = CATEGORY_ORDER[b.category] ?? 99;
+                    if (ca !== cb) return ca - cb;
+                    return resolveAppTitle(a).localeCompare(resolveAppTitle(b));
+                });
+            }
+            return list;
         },
         activeWallpaper(): WallpaperPreset {
             return WALLPAPER_PRESETS.find((item) => item.id === this.wallpaperId) || WALLPAPER_PRESETS[0];
@@ -323,12 +527,114 @@ export const DesktopStore = defineStore('DesktopState', {
         },
     },
     actions: {
+        ensureSchemaMigrated() {
+            if ((this.schemaVersion || 0) < CURRENT_SCHEMA_VERSION) {
+                this.pinnedAppIds = [...DEFAULT_PINNED_IDS];
+                this.desktopAppIds = [...DEFAULT_DESKTOP_IDS];
+                this.hiddenDynamicDesktopIds = [];
+                this.desktopLayout = 'left-column';
+                this.desktopIconSize = 'md';
+                this.desktopSortMode = 'default';
+                this.schemaVersion = CURRENT_SCHEMA_VERSION;
+            }
+            if (!Array.isArray(this.desktopAppIds)) {
+                this.desktopAppIds = [...DEFAULT_DESKTOP_IDS];
+            }
+            if (!Array.isArray(this.pinnedAppIds)) {
+                this.pinnedAppIds = [...DEFAULT_PINNED_IDS];
+            }
+            if (!Array.isArray(this.hiddenDynamicDesktopIds)) {
+                this.hiddenDynamicDesktopIds = [];
+            }
+            if (!Array.isArray(this.customWebApps)) {
+                this.customWebApps = [];
+            }
+        },
+        resetDesktopDefaults() {
+            this.pinnedAppIds = [...DEFAULT_PINNED_IDS];
+            this.desktopAppIds = [...DEFAULT_DESKTOP_IDS];
+            this.hiddenDynamicDesktopIds = [];
+            this.desktopLayout = 'left-column';
+            this.desktopIconSize = 'md';
+            this.desktopSortMode = 'default';
+            this.schemaVersion = CURRENT_SCHEMA_VERSION;
+        },
+        setEcosystemWebApps(apps: OSAppDef[]) {
+            this.ecosystemWebApps = apps;
+        },
         setInstalledWebApps(apps: OSAppDef[]) {
             this.installedWebApps = apps;
         },
-        openApp(app: OSAppDef, pathOverride?: string) {
+        isOnDesktop(appId: string): boolean {
+            const app = this.allApps.find((a) => a.id === appId);
+            if (!app) return false;
+            if (app.sourceType === 'core' || !app.sourceType) {
+                return this.desktopAppIds.includes(appId);
+            }
+            return !this.hiddenDynamicDesktopIds.includes(appId);
+        },
+        toggleDesktopApp(appId: string) {
+            const app = this.allApps.find((a) => a.id === appId);
+            if (!app) return;
+            if (app.sourceType === 'core' || !app.sourceType) {
+                const idx = this.desktopAppIds.indexOf(appId);
+                if (idx >= 0) {
+                    this.desktopAppIds.splice(idx, 1);
+                } else {
+                    this.desktopAppIds.push(appId);
+                }
+                return;
+            }
+            const idx = this.hiddenDynamicDesktopIds.indexOf(appId);
+            if (idx >= 0) {
+                this.hiddenDynamicDesktopIds.splice(idx, 1);
+            } else {
+                this.hiddenDynamicDesktopIds.push(appId);
+            }
+        },
+        openCustomAppModal(editing: CustomWebAppDef | null = null) {
+            this.editingCustomApp = editing ? { ...editing } : null;
+            this.customAppModalOpen = true;
+        },
+        saveCustomWebApp(payload: Omit<CustomWebAppDef, 'id'> & { id?: string }) {
+            const id = payload.id || `custom:${Date.now()}`;
+            const item: CustomWebAppDef = {
+                id,
+                title: payload.title.trim(),
+                path: payload.path.trim(),
+                iconKey: payload.iconKey || 'webapp-custom',
+                openInNewTab: Boolean(payload.openInNewTab),
+            };
+            const existingIdx = this.customWebApps.findIndex((c) => c.id === id);
+            if (existingIdx >= 0) {
+                this.customWebApps.splice(existingIdx, 1, item);
+            } else {
+                this.customWebApps.push(item);
+            }
+            // Ensure visible on desktop
+            const hidIdx = this.hiddenDynamicDesktopIds.indexOf(id);
+            if (hidIdx >= 0) {
+                this.hiddenDynamicDesktopIds.splice(hidIdx, 1);
+            }
+            return item;
+        },
+        removeCustomWebApp(id: string) {
+            this.customWebApps = this.customWebApps.filter((c) => c.id !== id);
+            this.pinnedAppIds = this.pinnedAppIds.filter((pid) => pid !== id);
+            this.hiddenDynamicDesktopIds = this.hiddenDynamicDesktopIds.filter((hid) => hid !== id);
+            this.windows
+                .filter((w) => w.appId === id)
+                .forEach((w) => {
+                    this.closeWindow(w.id);
+                });
+        },
+        openApp(app: OSAppDef, pathOverride?: string, forceWindow = false) {
             this.launchpadOpen = false;
             const targetPath = pathOverride || app.path;
+            if (!forceWindow && app.openInNewTab && /^https?:\/\//i.test(targetPath)) {
+                window.open(targetPath, '_blank', 'noopener,noreferrer');
+                return undefined;
+            }
             const existing = this.windows.find((w) => w.appId === app.id);
             if (existing) {
                 existing.minimized = false;
@@ -392,15 +698,18 @@ export const DesktopStore = defineStore('DesktopState', {
                 this.minimizeAll();
                 return;
             }
-            const matched = this.allApps.find((app) => {
+            const exact = this.allApps.find((app) => !app.isExternal && app.path === cleanPath);
+            if (exact) {
+                return this.openApp(exact, rawPath);
+            }
+            const prefixMatch = this.allApps.find((app) => {
+                if (app.isExternal) return false;
                 const appBase = app.path.split('/')[1];
                 const targetBase = cleanPath.split('/')[1];
-                return (
-                    app.path === cleanPath || (appBase && appBase === targetBase && cleanPath.startsWith('/' + appBase))
-                );
+                return Boolean(appBase && appBase === targetBase && cleanPath.startsWith('/' + appBase));
             });
-            if (matched) {
-                return this.openApp(matched, rawPath);
+            if (prefixMatch) {
+                return this.openApp(prefixMatch, rawPath);
             }
             const resolved = router.resolve(rawPath);
             if (!resolved.matched.length || !hasRouteAccess(resolved)) {
@@ -534,6 +843,15 @@ export const DesktopStore = defineStore('DesktopState', {
             this.wallpaperId = id;
             this.customWallpaper = customUrl;
         },
+        setDesktopLayout(layout: DesktopLayoutMode) {
+            this.desktopLayout = layout;
+        },
+        setDesktopIconSize(size: DesktopIconSize) {
+            this.desktopIconSize = size;
+        },
+        setDesktopSortMode(sort: DesktopSortMode) {
+            this.desktopSortMode = sort;
+        },
         toggleWidgets() {
             this.showWidgets = !this.showWidgets;
         },
@@ -547,7 +865,21 @@ export const DesktopStore = defineStore('DesktopState', {
     },
     persist: {
         ...piniaPersistConfig('DesktopStore'),
-        pick: ['wallpaperId', 'customWallpaper', 'showWidgets', 'openOnSingleClick', 'pinnedAppIds', 'locked'],
+        pick: [
+            'schemaVersion',
+            'wallpaperId',
+            'customWallpaper',
+            'showWidgets',
+            'openOnSingleClick',
+            'desktopLayout',
+            'desktopIconSize',
+            'desktopSortMode',
+            'pinnedAppIds',
+            'desktopAppIds',
+            'hiddenDynamicDesktopIds',
+            'customWebApps',
+            'locked',
+        ],
     },
 });
 

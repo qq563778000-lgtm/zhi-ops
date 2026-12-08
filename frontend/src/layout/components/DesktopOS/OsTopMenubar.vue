@@ -30,14 +30,6 @@
                             <el-icon><Switch /></el-icon>
                             <span>{{ $t('os.switchClassicMode') }}</span>
                         </el-dropdown-item>
-                        <el-dropdown-item command="lock">
-                            <el-icon><Lock /></el-icon>
-                            <span>{{ $t('os.lockScreen') }}</span>
-                        </el-dropdown-item>
-                        <el-dropdown-item divided command="logout">
-                            <el-icon><SwitchButton /></el-icon>
-                            <span>{{ $t('header.exitSystem') }}</span>
-                        </el-dropdown-item>
                     </el-dropdown-menu>
                 </template>
             </el-dropdown>
@@ -72,7 +64,7 @@
             <span class="os-clock font-mono-num" :title="fullDateText">{{ clockText }}</span>
         </div>
 
-        <!-- Right: Telemetry, Node Switcher, Widgets, Terminal, Tasks, Theme, Classic Switch, User -->
+        <!-- Right: Telemetry, Node Switcher, Tasks, Theme, User -->
         <div class="os-menubar-right">
             <button
                 v-if="telemetry"
@@ -151,34 +143,6 @@
                 <span class="os-node-label">{{ loadCurrentName() }}</span>
             </div>
 
-            <el-tooltip :content="$t('os.toggleWidgets')" placement="bottom">
-                <button
-                    type="button"
-                    class="os-bar-btn"
-                    :class="{ 'is-on': desktopStore.showWidgets }"
-                    @click="desktopStore.toggleWidgets()"
-                >
-                    <el-icon><DataBoard /></el-icon>
-                </button>
-            </el-tooltip>
-
-            <el-tooltip
-                v-if="isAdmin && terminalStore.showTerminalButton"
-                :content="$t('header.terminalDock')"
-                placement="bottom"
-            >
-                <button type="button" class="os-bar-btn" @click="openTerminalDock">
-                    <el-badge
-                        :value="terminalDockStore.entries.length"
-                        :hidden="terminalDockStore.entries.length === 0"
-                        type="primary"
-                        class="os-badge"
-                    >
-                        <SvgIcon iconName="p-terminal2" class="os-svg-icon" />
-                    </el-badge>
-                </button>
-            </el-tooltip>
-
             <el-tooltip :content="$t('menu.msgCenter')" placement="bottom">
                 <button type="button" class="os-bar-btn" @click="emit('openTask')">
                     <el-badge :value="taskCount" :hidden="taskCount === 0" type="primary" class="os-badge">
@@ -216,12 +180,6 @@
                 </template>
             </el-dropdown>
 
-            <el-tooltip :content="$t('os.switchClassicMode')" placement="bottom">
-                <button type="button" class="os-bar-btn" @click="globalStore.setUiMode('classic')">
-                    <el-icon><Switch /></el-icon>
-                </button>
-            </el-tooltip>
-
             <el-dropdown trigger="click" @command="handleUserCommand">
                 <button type="button" class="os-user-btn">
                     <span class="os-user-avatar">{{ userInitial }}</span>
@@ -232,10 +190,6 @@
                         <el-dropdown-item command="profile">
                             <el-icon><User /></el-icon>
                             <span>{{ $t('header.userCenter') }}</span>
-                        </el-dropdown-item>
-                        <el-dropdown-item command="personalize">
-                            <el-icon><Setting /></el-icon>
-                            <span>{{ $t('os.personalize') }}</span>
                         </el-dropdown-item>
                         <el-dropdown-item command="lock">
                             <el-icon><Lock /></el-icon>
@@ -284,7 +238,7 @@ import {
     Warning,
 } from '@element-plus/icons-vue';
 import { DesktopStore } from '@/store/modules/desktop';
-import { MenuStore, TerminalDockSessionStore, TerminalStore } from '@/store';
+import { MenuStore } from '@/store';
 import { countExecutingTask } from '@/api/modules/log';
 import { getAgentSettingInfo, updateSetting } from '@/api/modules/setting';
 import { logOutApi } from '@/api/modules/auth';
@@ -318,8 +272,6 @@ const emit = defineEmits<{
 
 const desktopStore = DesktopStore();
 const menuStore = MenuStore();
-const terminalStore = TerminalStore();
-const terminalDockStore = TerminalDockSessionStore();
 const { switchTheme } = useTheme();
 const {
     globalStore,
@@ -499,10 +451,6 @@ bus.on('refreshTask', () => {
     checkTask();
 });
 
-const openTerminalDock = () => {
-    bus.emit('openTerminalDock');
-};
-
 const openNodeDashboard = () => {
     popoverVisible.value = false;
     desktopStore.openPath('/xpack/node/dashboard');
@@ -612,18 +560,12 @@ const handleSystemCommand = (command: string) => {
         desktopStore.personalizeOpen = true;
     } else if (command === 'classicMode') {
         globalStore.setUiMode('classic');
-    } else if (command === 'lock') {
-        desktopStore.lockScreen();
-    } else if (command === 'logout') {
-        logout();
     }
 };
 
 const handleUserCommand = (command: string) => {
     if (command === 'profile') {
         changeUserInfo();
-    } else if (command === 'personalize') {
-        desktopStore.personalizeOpen = true;
     } else if (command === 'lock') {
         desktopStore.lockScreen();
     } else if (command === 'logout') {

@@ -153,16 +153,14 @@
                 </div>
             </div>
 
-            <div v-if="quickItems.length > 0" class="os-quick-grid">
-                <button
-                    v-for="item in quickItems"
-                    :key="item.name"
-                    type="button"
-                    class="os-quick-chip"
-                    @click="emit('openPath', resolveQuickRoute(item))"
-                >
-                    <span class="os-quick-label">{{ $t(item.title, 2) }}</span>
-                    <strong class="font-mono-num">{{ item.detail }}</strong>
+            <div class="os-quick-grid">
+                <button type="button" class="os-quick-chip" @click="emit('openPath', '/ecosystem')">
+                    <span class="os-quick-label">{{ $t('os.widgetEcosystemBtn') }}</span>
+                    <span class="os-quick-arrow">→</span>
+                </button>
+                <button type="button" class="os-quick-chip" @click="emit('openPath', '/containers/container')">
+                    <span class="os-quick-label">{{ $t('os.widgetContainersBtn') }}</span>
+                    <span class="os-quick-arrow">→</span>
                 </button>
             </div>
         </section>
@@ -204,7 +202,6 @@ const cpuPercent = computed(() => clampPct(currentInfo.value?.cpuUsedPercent));
 const memPercent = computed(() => clampPct(currentInfo.value?.memoryUsedPercent));
 const uptimeText = computed(() => formatUptime(currentInfo.value?.runningTime) || '-');
 const disks = computed(() => (currentInfo.value?.diskData || []).slice(0, 4));
-const quickItems = computed(() => (baseInfo.value?.quickJump || []).filter((q) => q.isShow).slice(0, 4));
 
 function clampPct(val?: number): number {
     if (!val || Number.isNaN(val)) return 0;
@@ -217,20 +214,6 @@ function formatNum(val?: number): string {
 
 function dashOffset(pct: number): number {
     return CIRCUMFERENCE * (1 - clampPct(pct) / 100);
-}
-
-function resolveQuickRoute(item: Dashboard.QuickJump): string {
-    if (item.router && item.router.startsWith('/')) {
-        return item.router;
-    }
-    const map: Record<string, string> = {
-        Website: '/websites',
-        Database: '/databases/mysql',
-        Cronjob: '/cronjobs/cronjob',
-        Container: '/containers/container',
-        File: '/hosts/files',
-    };
-    return map[item.name] || '/hosts/monitor/monitor';
 }
 
 const applyCurrentMetrics = (data: Dashboard.CurrentInfo) => {

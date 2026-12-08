@@ -75,6 +75,121 @@
                     </button>
                 </el-tooltip>
             </template>
+
+            <div class="os-dock-divider" />
+
+            <!-- Add / Manage Dock Apps -->
+            <el-popover
+                v-model:visible="addPopoverVisible"
+                placement="top"
+                :width="340"
+                :offset="14"
+                :show-arrow="false"
+                trigger="click"
+                popper-class="os-dock-add-popper"
+            >
+                <template #reference>
+                    <button
+                        type="button"
+                        class="os-dock-item os-dock-add-btn"
+                        :title="$t('os.dockAdd')"
+                        @click.stop="closeMenu"
+                    >
+                        <span class="os-dock-add-squircle">
+                            <el-icon><Plus /></el-icon>
+                        </span>
+                        <span class="os-dock-dot is-hidden" />
+                    </button>
+                </template>
+
+                <div class="os-dock-mgr" @click.stop>
+                    <div class="os-dock-mgr-head">
+                        <div class="os-dock-mgr-title">{{ $t('os.dockManageTitle') }}</div>
+                        <div class="os-dock-mgr-hint">{{ $t('os.dockManageHint') }}</div>
+                    </div>
+
+                    <el-input
+                        v-model="dockSearch"
+                        size="small"
+                        clearable
+                        :prefix-icon="Search"
+                        :placeholder="$t('os.launchpadSearchPlaceholder')"
+                    />
+
+                    <el-scrollbar max-height="260px" class="os-dock-mgr-scroll">
+                        <div v-if="filteredBuiltInApps.length > 0" class="os-dock-mgr-group">
+                            <div class="os-dock-mgr-group-label">{{ $t('os.builtInApps') }}</div>
+                            <button
+                                v-for="app in filteredBuiltInApps"
+                                :key="app.id"
+                                type="button"
+                                class="os-dock-mgr-row"
+                                @click="desktopStore.togglePinDock(app.id)"
+                            >
+                                <OsAppIcon :icon-key="app.iconKey" :remote-icon="app.remoteIcon" size="sm" />
+                                <span class="os-dock-mgr-name">{{ resolveAppTitle(app) }}</span>
+                                <span class="os-dock-mgr-chip" :class="{ 'is-pinned': isPinned(app.id) }">
+                                    {{ isPinned(app.id) ? $t('os.dockPinned') : $t('os.dockUnpinned') }}
+                                </span>
+                            </button>
+                        </div>
+
+                        <div v-if="filteredEcosystemApps.length > 0" class="os-dock-mgr-group">
+                            <div class="os-dock-mgr-group-label">{{ $t('os.ecosystemApps') }}</div>
+                            <button
+                                v-for="app in filteredEcosystemApps"
+                                :key="app.id"
+                                type="button"
+                                class="os-dock-mgr-row"
+                                @click="desktopStore.togglePinDock(app.id)"
+                            >
+                                <OsAppIcon :icon-key="app.iconKey" :remote-icon="app.remoteIcon" size="sm" />
+                                <span class="os-dock-mgr-name">{{ resolveAppTitle(app) }}</span>
+                                <span class="os-dock-mgr-chip" :class="{ 'is-pinned': isPinned(app.id) }">
+                                    {{ isPinned(app.id) ? $t('os.dockPinned') : $t('os.dockUnpinned') }}
+                                </span>
+                            </button>
+                        </div>
+
+                        <div v-if="filteredCustomApps.length > 0" class="os-dock-mgr-group">
+                            <div class="os-dock-mgr-group-label">{{ $t('os.customWebApps') }}</div>
+                            <button
+                                v-for="app in filteredCustomApps"
+                                :key="app.id"
+                                type="button"
+                                class="os-dock-mgr-row"
+                                @click="desktopStore.togglePinDock(app.id)"
+                            >
+                                <OsAppIcon :icon-key="app.iconKey" :remote-icon="app.remoteIcon" size="sm" />
+                                <span class="os-dock-mgr-name">{{ resolveAppTitle(app) }}</span>
+                                <span class="os-dock-mgr-chip" :class="{ 'is-pinned': isPinned(app.id) }">
+                                    {{ isPinned(app.id) ? $t('os.dockPinned') : $t('os.dockUnpinned') }}
+                                </span>
+                            </button>
+                        </div>
+
+                        <div
+                            v-if="
+                                filteredBuiltInApps.length === 0 &&
+                                filteredEcosystemApps.length === 0 &&
+                                filteredCustomApps.length === 0
+                            "
+                            class="os-dock-mgr-empty"
+                        >
+                            {{ $t('header.noResults') }}
+                        </div>
+                    </el-scrollbar>
+
+                    <div class="os-dock-mgr-footer">
+                        <el-button size="small" plain @click="openCustomAppFromDock">
+                            {{ $t('os.addCustomApp') }}
+                        </el-button>
+                        <el-button size="small" type="primary" plain @click="openEcosystemFromDock">
+                            {{ $t('menu.ecosystem') }}
+                        </el-button>
+                    </div>
+                </div>
+            </el-popover>
         </nav>
 
         <!-- Dock Context Menu -->
@@ -114,16 +229,47 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { Plus, Search } from '@element-plus/icons-vue';
 import { DesktopStore, resolveAppTitle, type OSAppDef, type OSWindow } from '@/store/modules/desktop';
 import { stripOsWindowQuery } from '@/utils/os-bridge';
 import OsAppIcon from './OsAppIcon.vue';
 
 const desktopStore = DesktopStore();
+const addPopoverVisible = ref(false);
+const dockSearch = ref('');
 
 const pinnedIdSet = computed(() => new Set(desktopStore.dockPinnedApps.map((a) => a.id)));
 
 const unpinnedWindows = computed(() => desktopStore.windows.filter((w) => !pinnedIdSet.value.has(w.appId)));
+
+const filterAppsByQuery = (apps: OSAppDef[]) => {
+    const q = dockSearch.value.trim().toLowerCase();
+    if (!q) return apps;
+    return apps.filter((app) => resolveAppTitle(app).toLowerCase().includes(q) || app.id.toLowerCase().includes(q));
+};
+
+const filteredBuiltInApps = computed(() =>
+    filterAppsByQuery(desktopStore.allApps.filter((a) => a.sourceType === 'core' || !a.sourceType)),
+);
+
+const filteredEcosystemApps = computed(() =>
+    filterAppsByQuery(desktopStore.allApps.filter((a) => a.sourceType === 'ecosystem' || a.sourceType === 'appstore')),
+);
+
+const filteredCustomApps = computed(() =>
+    filterAppsByQuery(desktopStore.allApps.filter((a) => a.sourceType === 'custom')),
+);
+
+const openCustomAppFromDock = () => {
+    addPopoverVisible.value = false;
+    desktopStore.openCustomAppModal(null);
+};
+
+const openEcosystemFromDock = () => {
+    addPopoverVisible.value = false;
+    desktopStore.openPath('/ecosystem');
+};
 
 const findWindowByAppId = (appId: string) => desktopStore.windows.find((w) => w.appId === appId);
 
@@ -342,9 +488,166 @@ html:not(.dark) .os-dock-divider {
 html:not(.dark) .os-dock-dot:not(.is-focused) {
     background: rgba(15, 23, 42, 0.45);
 }
+
+.os-dock-add-squircle {
+    width: 46px;
+    height: 46px;
+    border-radius: 24%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    color: rgba(241, 245, 249, 0.88);
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px dashed rgba(255, 255, 255, 0.28);
+    transition:
+        background-color 0.16s ease,
+        border-color 0.16s ease,
+        color 0.16s ease;
+
+    .os-dock-add-btn:hover & {
+        background: rgba(20, 184, 166, 0.24);
+        border-color: rgba(45, 212, 191, 0.72);
+        color: #2dd4bf;
+    }
+}
+
+html:not(.dark) .os-dock-add-squircle {
+    color: #334155;
+    background: rgba(15, 23, 42, 0.06);
+    border-color: rgba(15, 23, 42, 0.22);
+
+    .os-dock-add-btn:hover & {
+        background: rgba(13, 148, 136, 0.14);
+        border-color: rgba(13, 148, 136, 0.6);
+        color: #0f766e;
+    }
+}
 </style>
 
 <style lang="scss">
+.os-dock-add-popper.el-popover.el-popper {
+    padding: 12px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(15, 23, 42, 0.94);
+    backdrop-filter: blur(24px);
+    box-shadow: 0 22px 48px -12px rgba(2, 6, 23, 0.65);
+    color: #f1f5f9;
+}
+
+html:not(.dark) .os-dock-add-popper.el-popover.el-popper {
+    background: rgba(255, 255, 255, 0.96);
+    border-color: rgba(15, 23, 42, 0.12);
+    box-shadow: 0 20px 44px -12px rgba(15, 23, 42, 0.22);
+    color: #0f172a;
+}
+
+.os-dock-mgr {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.os-dock-mgr-head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.os-dock-mgr-title {
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+.os-dock-mgr-hint {
+    font-size: 11.5px;
+    opacity: 0.72;
+    line-height: 1.35;
+}
+
+.os-dock-mgr-scroll {
+    padding-right: 4px;
+}
+
+.os-dock-mgr-group {
+    & + .os-dock-mgr-group {
+        margin-top: 10px;
+    }
+}
+
+.os-dock-mgr-group-label {
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.65;
+    padding: 2px 4px 4px;
+}
+
+.os-dock-mgr-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 8px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+    transition: background-color 0.14s ease;
+
+    &:hover {
+        background: rgba(148, 163, 184, 0.16);
+    }
+}
+
+.os-dock-mgr-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 12.5px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.os-dock-mgr-chip {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    opacity: 0.85;
+    flex-shrink: 0;
+
+    &.is-pinned {
+        background: rgba(20, 184, 166, 0.2);
+        border-color: rgba(45, 212, 191, 0.55);
+        color: #2dd4bf;
+        opacity: 1;
+    }
+}
+
+html:not(.dark) .os-dock-mgr-chip.is-pinned {
+    color: #0f766e;
+}
+
+.os-dock-mgr-empty {
+    padding: 22px 0;
+    text-align: center;
+    font-size: 12px;
+    opacity: 0.65;
+}
+
+.os-dock-mgr-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(148, 163, 184, 0.2);
+}
+
 .os-context-menu {
     position: fixed;
     z-index: 9999;

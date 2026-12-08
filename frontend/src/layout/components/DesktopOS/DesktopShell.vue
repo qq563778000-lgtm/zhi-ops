@@ -14,8 +14,16 @@
         />
 
         <!-- Desktop Workspace (Icons + Widgets) -->
-        <main class="os-workspace" @contextmenu.prevent="openDesktopContextMenu">
-            <section class="os-icon-grid" aria-label="Desktop Applications">
+        <main
+            class="os-workspace"
+            :class="{ 'is-dimmed': desktopStore.launchpadOpen }"
+            @contextmenu.prevent="openDesktopContextMenu"
+        >
+            <section
+                class="os-icon-grid"
+                :class="[`layout-${desktopStore.desktopLayout}`, `size-${desktopStore.desktopIconSize}`]"
+                aria-label="Desktop Applications"
+            >
                 <button
                     v-for="app in desktopApps"
                     :key="app.id"
@@ -26,7 +34,7 @@
                     @dblclick.stop="desktopStore.openApp(app)"
                     @contextmenu.prevent.stop="openIconContextMenu($event, app)"
                 >
-                    <OsAppIcon :icon-key="app.iconKey" :remote-icon="app.remoteIcon" size="lg" />
+                    <OsAppIcon :icon-key="app.iconKey" :remote-icon="app.remoteIcon" :size="desktopIconRenderSize" />
                     <span class="os-desktop-icon-label">{{ resolveAppTitle(app) }}</span>
                 </button>
             </section>
@@ -48,6 +56,7 @@
         <!-- Overlays -->
         <LaunchpadModal />
         <PersonalizeModal />
+        <CustomAppModal />
         <LockScreenOverlay
             :user-name="menubarRef?.currentUserName || 'Admin'"
             :node-label="menubarRef?.currentNodeLabel || 'Master'"
@@ -69,6 +78,19 @@
                     <button type="button" class="os-ctx-item" @click="ctxTogglePin">
                         {{ isPinned(ctx.app.id) ? $t('os.unpinFromDock') : $t('os.pinToDock') }}
                     </button>
+                    <button type="button" class="os-ctx-item" @click="ctxRemoveFromDesktop">
+                        {{ $t('os.removeFromDesktop') }}
+                    </button>
+                    <template v-if="ctx.app.sourceType === 'custom'">
+                        <div class="os-ctx-divider" />
+                        <button type="button" class="os-ctx-item" @click="ctxEditCustomApp">
+                            {{ $t('os.editCustomApp') }}
+                        </button>
+                        <button type="button" class="os-ctx-item is-danger" @click="ctxDeleteCustomApp">
+                            {{ $t('os.deleteCustomApp') }}
+                        </button>
+                    </template>
+                    <div class="os-ctx-divider" />
                     <button type="button" class="os-ctx-item" @click="ctxOpenNewTab">
                         {{ $t('os.openNewTab') }}
                     </button>
@@ -84,6 +106,41 @@
                     >
                         {{ $t('os.launchpad') }}
                     </button>
+                    <button
+                        type="button"
+                        class="os-ctx-item"
+                        @click="
+                            desktopStore.openPath('/ecosystem');
+                            closeDesktopMenu();
+                        "
+                    >
+                        {{ $t('menu.ecosystem') }}
+                    </button>
+                    <button
+                        type="button"
+                        class="os-ctx-item"
+                        @click="
+                            desktopStore.openCustomAppModal(null);
+                            closeDesktopMenu();
+                        "
+                    >
+                        {{ $t('os.addCustomApp') }}
+                    </button>
+
+                    <div class="os-ctx-divider" />
+                    <div class="os-ctx-section-title">{{ $t('os.desktopLayout') }}</div>
+                    <button
+                        v-for="opt in layoutMenuOptions"
+                        :key="opt.value"
+                        type="button"
+                        class="os-ctx-item os-ctx-check-item"
+                        @click="setDesktopLayout(opt.value)"
+                    >
+                        <span>{{ opt.label }}</span>
+                        <span v-if="desktopStore.desktopLayout === opt.value" class="os-ctx-check">✓</span>
+                    </button>
+
+                    <div class="os-ctx-divider" />
                     <button type="button" class="os-ctx-item" @click="refreshDesktopState">
                         {{ $t('commons.button.refresh') }}
                     </button>
@@ -147,12 +204,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { DesktopStore, resolveAppTitle, type OSAppDef } from '@/store/modules/desktop';
+import { DesktopStore, resolveAppTitle, type DesktopLayoutMode, type OSAppDef } from '@/store/modules/desktop';
 import { loadAppLauncher } from '@/api/modules/dashboard';
 import { getAppIconUrl } from '@/api/modules/app';
+import { searchCompose } from '@/api/modules/container';
 import { isRemoteAppIcon } from '@/utils/app-icon';
 import { OS_MSG, stripOsWindowQuery } from '@/utils/os-bridge';
 import { useGlobalStore } from '@/composables/useGlobalStore';
+import { MsgSuccess } from '@/utils/message';
+import { buildEcosystemDesktopApps } from '@/views/ecosystem/catalog';
 import i18n from '@/lang';
 import OsTopMenubar from './OsTopMenubar.vue';
 import DesktopWidgets from './DesktopWidgets.vue';
@@ -161,6 +221,7 @@ import OsDock from './OsDock.vue';
 import OsAppIcon from './OsAppIcon.vue';
 import LaunchpadModal from './LaunchpadModal.vue';
 import PersonalizeModal from './PersonalizeModal.vue';
+import CustomAppModal from './CustomAppModal.vue';
 import LockScreenOverlay from './LockScreenOverlay.vue';
 
 const emit = defineEmits<{
@@ -170,6 +231,8 @@ const emit = defineEmits<{
 
 const route = useRoute();
 const desktopStore = DesktopStore();
+desktopStore.ensureSchemaMigrated();
+
 const { globalStore, currentNode, entrance } = useGlobalStore();
 
 const menubarRef = ref<InstanceType<typeof OsTopMenubar>>();
@@ -177,7 +240,25 @@ const widgetsRef = ref<InstanceType<typeof DesktopWidgets>>();
 const telemetry = ref<{ cpu: number; mem: number } | null>(null);
 const selectedIconId = ref('');
 
-const desktopApps = computed(() => desktopStore.allApps);
+const desktopApps = computed(() => desktopStore.desktopApps);
+
+const desktopIconRenderSize = computed<'md' | 'lg' | 'xl'>(() => {
+    if (desktopStore.desktopIconSize === 'sm') return 'md';
+    if (desktopStore.desktopIconSize === 'lg') return 'xl';
+    return 'lg';
+});
+
+const layoutMenuOptions = computed<Array<{ value: DesktopLayoutMode; label: string }>>(() => [
+    { value: 'left-column', label: String(i18n.global.t('os.layoutLeftColumn')) },
+    { value: 'top-row', label: String(i18n.global.t('os.layoutTopRow')) },
+    { value: 'center-grid', label: String(i18n.global.t('os.layoutCenterGrid')) },
+    { value: 'right-column', label: String(i18n.global.t('os.layoutRightColumn')) },
+]);
+
+const setDesktopLayout = (mode: DesktopLayoutMode) => {
+    desktopStore.desktopLayout = mode;
+    closeDesktopMenu();
+};
 
 const wallpaperStyle = computed(() => {
     if (desktopStore.customWallpaper) {
@@ -219,11 +300,23 @@ const loadInstalledWebApps = async () => {
                 isExternal: isValidWebUI,
                 defaultWidth: 1180,
                 defaultHeight: 740,
+                sourceType: 'appstore',
             });
         }
         desktopStore.setInstalledWebApps(webApps);
     } catch {
         desktopStore.setInstalledWebApps([]);
+    }
+};
+
+const loadEcosystemWebApps = async () => {
+    try {
+        const res = await searchCompose({ info: '', page: 1, pageSize: 200, excludeAppStore: false });
+        const items = res.data?.items || [];
+        const hostname = typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1';
+        desktopStore.setEcosystemWebApps(buildEcosystemDesktopApps(items, hostname));
+    } catch {
+        desktopStore.setEcosystemWebApps([]);
     }
 };
 
@@ -252,15 +345,15 @@ const closeDesktopMenu = () => {
 
 const openIconContextMenu = (e: MouseEvent, app: OSAppDef) => {
     ctx.app = app;
-    ctx.x = Math.min(e.clientX, window.innerWidth - 180);
-    ctx.y = Math.min(e.clientY, window.innerHeight - 160);
+    ctx.x = Math.min(e.clientX, window.innerWidth - 190);
+    ctx.y = Math.min(e.clientY, window.innerHeight - 220);
     ctx.visible = true;
 };
 
 const openDesktopContextMenu = (e: MouseEvent) => {
     ctx.app = undefined;
-    ctx.x = Math.min(e.clientX, window.innerWidth - 190);
-    ctx.y = Math.min(e.clientY, window.innerHeight - 260);
+    ctx.x = Math.min(e.clientX, window.innerWidth - 200);
+    ctx.y = Math.min(e.clientY, window.innerHeight - 400);
     ctx.visible = true;
 };
 
@@ -276,6 +369,32 @@ const ctxTogglePin = () => {
     closeDesktopMenu();
 };
 
+const ctxRemoveFromDesktop = () => {
+    if (ctx.app) {
+        desktopStore.toggleDesktopApp(ctx.app.id);
+        MsgSuccess(String(i18n.global.t('os.desktopRemoved')));
+    }
+    closeDesktopMenu();
+};
+
+const ctxEditCustomApp = () => {
+    if (ctx.app?.sourceType === 'custom') {
+        const matched = desktopStore.customWebApps.find((item) => item.id === ctx.app?.id);
+        if (matched) {
+            desktopStore.openCustomAppModal(matched);
+        }
+    }
+    closeDesktopMenu();
+};
+
+const ctxDeleteCustomApp = () => {
+    if (ctx.app?.sourceType === 'custom') {
+        desktopStore.removeCustomWebApp(ctx.app.id);
+        MsgSuccess(String(i18n.global.t('commons.msg.deleteSuccess')));
+    }
+    closeDesktopMenu();
+};
+
 const ctxOpenNewTab = () => {
     if (ctx.app) {
         const url = ctx.app.isExternal ? ctx.app.path : stripOsWindowQuery(ctx.app.path);
@@ -287,11 +406,13 @@ const ctxOpenNewTab = () => {
 const refreshDesktopState = () => {
     closeDesktopMenu();
     loadInstalledWebApps();
+    loadEcosystemWebApps();
     widgetsRef.value?.refresh();
 };
 
 const onNodeChanged = () => {
     loadInstalledWebApps();
+    loadEcosystemWebApps();
     widgetsRef.value?.refresh();
 };
 
@@ -306,6 +427,14 @@ const onBridgeMessage = (event: MessageEvent) => {
     }
     if (data.type === OS_MSG.OPEN_TASK) {
         emit('openTask');
+        return;
+    }
+    if (data.type === OS_MSG.SYNC_ECOSYSTEM) {
+        loadEcosystemWebApps();
+        return;
+    }
+    if (data.type === OS_MSG.OPEN_CUSTOM_APP) {
+        desktopStore.openCustomAppModal(null);
         return;
     }
     if (data.type === OS_MSG.AUTH_EXPIRED) {
@@ -344,7 +473,9 @@ defineExpose({
 });
 
 onMounted(() => {
+    desktopStore.ensureSchemaMigrated();
     loadInstalledWebApps();
+    loadEcosystemWebApps();
     window.addEventListener('message', onBridgeMessage);
 
     // If user landed directly on a non-root route (deep link), open it inside an OS window.
@@ -391,25 +522,115 @@ html:not(.dark) .os-wallpaper-vignette {
     height: 100%;
     padding: 52px 22px 96px;
     display: flex;
-    align-items: flex-start;
+    align-items: stretch;
     justify-content: space-between;
     gap: 24px;
     overflow: hidden;
+    transition:
+        opacity 0.18s ease,
+        filter 0.18s ease;
+
+    &.is-dimmed {
+        opacity: 0.12;
+        filter: blur(8px);
+        pointer-events: none;
+    }
 }
 
 .os-icon-grid {
     flex: 1;
     min-width: 0;
+    height: 100%;
     max-height: 100%;
-    overflow-y: auto;
+    overflow: auto;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(96px, 108px));
     gap: 14px 10px;
-    align-content: start;
     padding: 4px;
 
     &::-webkit-scrollbar {
         width: 4px;
+        height: 4px;
+    }
+
+    &.layout-left-column {
+        grid-auto-flow: column;
+        grid-template-rows: repeat(auto-fill, minmax(94px, 104px));
+        grid-auto-columns: 96px;
+        justify-content: start;
+        align-content: start;
+    }
+
+    &.layout-top-row {
+        grid-template-columns: repeat(auto-fill, minmax(94px, 108px));
+        justify-content: start;
+        align-content: start;
+    }
+
+    &.layout-center-grid {
+        grid-template-columns: repeat(auto-fill, minmax(96px, 110px));
+        justify-content: center;
+        align-content: center;
+    }
+
+    &.layout-right-column {
+        grid-auto-flow: column;
+        grid-template-rows: repeat(auto-fill, minmax(94px, 104px));
+        grid-auto-columns: 96px;
+        justify-content: end;
+        align-content: start;
+        direction: rtl;
+
+        .os-desktop-icon {
+            direction: ltr;
+        }
+    }
+
+    &.size-sm {
+        gap: 10px 8px;
+
+        &.layout-left-column,
+        &.layout-right-column {
+            grid-template-rows: repeat(auto-fill, minmax(82px, 90px));
+            grid-auto-columns: 84px;
+        }
+
+        &.layout-top-row,
+        &.layout-center-grid {
+            grid-template-columns: repeat(auto-fill, minmax(84px, 94px));
+        }
+
+        .os-desktop-icon {
+            padding: 7px 4px;
+            gap: 5px;
+        }
+
+        .os-desktop-icon-label {
+            font-size: 11.5px;
+        }
+    }
+
+    &.size-lg {
+        gap: 16px 14px;
+
+        &.layout-left-column,
+        &.layout-right-column {
+            grid-template-rows: repeat(auto-fill, minmax(108px, 118px));
+            grid-auto-columns: 110px;
+        }
+
+        &.layout-top-row,
+        &.layout-center-grid {
+            grid-template-columns: repeat(auto-fill, minmax(108px, 122px));
+        }
+
+        .os-desktop-icon {
+            padding: 12px 6px;
+            gap: 8px;
+        }
+
+        .os-desktop-icon-label {
+            font-size: 12.5px;
+        }
     }
 }
 
@@ -473,14 +694,42 @@ html:not(.dark) .os-desktop-icon-label {
     text-shadow: 0 1px 3px rgba(255, 255, 255, 0.85);
 }
 
+.os-ctx-section-title {
+    padding: 4px 10px 2px;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(148, 163, 184, 0.88);
+}
+
+.os-ctx-check-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.os-ctx-check {
+    color: #2dd4bf;
+    font-weight: 700;
+}
+
 @media (max-width: 767px) {
     .os-workspace {
         padding: 46px 12px 92px;
     }
 
-    .os-icon-grid {
+    .os-icon-grid,
+    .os-icon-grid.layout-left-column,
+    .os-icon-grid.layout-right-column,
+    .os-icon-grid.layout-top-row,
+    .os-icon-grid.layout-center-grid {
+        grid-auto-flow: row;
+        grid-template-rows: none;
         grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
         gap: 10px 6px;
+        direction: ltr;
+        justify-content: start;
+        align-content: start;
     }
 }
 </style>

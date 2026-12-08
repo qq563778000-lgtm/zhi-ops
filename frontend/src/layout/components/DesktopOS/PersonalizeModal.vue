@@ -2,7 +2,7 @@
     <el-dialog
         v-model="desktopStore.personalizeOpen"
         :title="$t('os.personalize')"
-        width="560px"
+        width="620px"
         align-center
         append-to-body
     >
@@ -32,6 +32,30 @@
         </div>
 
         <div class="os-pers-section os-pers-toggles">
+            <div class="os-pers-row os-pers-row-col">
+                <div>
+                    <div class="os-pers-row-title">{{ $t('os.desktopLayout') }}</div>
+                    <div class="os-pers-row-desc">{{ $t('os.desktopLayoutDesc') }}</div>
+                </div>
+                <el-segmented v-model="desktopStore.desktopLayout" :options="layoutOptions" />
+            </div>
+
+            <div class="os-pers-row">
+                <div>
+                    <div class="os-pers-row-title">{{ $t('os.desktopIconSize') }}</div>
+                    <div class="os-pers-row-desc">{{ $t('os.desktopIconSizeDesc') }}</div>
+                </div>
+                <el-segmented v-model="desktopStore.desktopIconSize" :options="iconSizeOptions" />
+            </div>
+
+            <div class="os-pers-row">
+                <div>
+                    <div class="os-pers-row-title">{{ $t('os.desktopSortMode') }}</div>
+                    <div class="os-pers-row-desc">{{ $t('os.desktopSortModeDesc') }}</div>
+                </div>
+                <el-segmented v-model="desktopStore.desktopSortMode" :options="sortModeOptions" />
+            </div>
+
             <div class="os-pers-row">
                 <div>
                     <div class="os-pers-row-title">{{ $t('os.showDesktopWidgets') }}</div>
@@ -55,6 +79,14 @@
                 </div>
                 <el-segmented v-model="uiModeModel" :options="uiModeOptions" />
             </div>
+
+            <div class="os-pers-row">
+                <div>
+                    <div class="os-pers-row-title">{{ $t('os.resetDesktopLayout') }}</div>
+                    <div class="os-pers-row-desc">{{ $t('os.resetDesktopLayoutDesc') }}</div>
+                </div>
+                <el-button plain @click="resetDefaults">{{ $t('commons.button.reset') }}</el-button>
+            </div>
         </div>
     </el-dialog>
 </template>
@@ -63,6 +95,7 @@
 import { computed, ref, watch } from 'vue';
 import { DesktopStore, WALLPAPER_PRESETS } from '@/store/modules/desktop';
 import GlobalStore from '@/store/modules/global';
+import { MsgSuccess } from '@/utils/message';
 import i18n from '@/lang';
 
 const desktopStore = DesktopStore();
@@ -89,6 +122,25 @@ const applyCustomUrl = () => {
     desktopStore.setWallpaper(desktopStore.wallpaperId, val);
 };
 
+const layoutOptions = computed(() => [
+    { label: i18n.global.t('os.layoutLeftColumn'), value: 'left-column' },
+    { label: i18n.global.t('os.layoutTopRow'), value: 'top-row' },
+    { label: i18n.global.t('os.layoutCenterGrid'), value: 'center-grid' },
+    { label: i18n.global.t('os.layoutRightColumn'), value: 'right-column' },
+]);
+
+const iconSizeOptions = computed(() => [
+    { label: i18n.global.t('os.iconSizeSm'), value: 'sm' },
+    { label: i18n.global.t('os.iconSizeMd'), value: 'md' },
+    { label: i18n.global.t('os.iconSizeLg'), value: 'lg' },
+]);
+
+const sortModeOptions = computed(() => [
+    { label: i18n.global.t('os.sortDefault'), value: 'default' },
+    { label: i18n.global.t('os.sortName'), value: 'name' },
+    { label: i18n.global.t('os.sortCategory'), value: 'category' },
+]);
+
 const uiModeOptions = computed(() => [
     { label: i18n.global.t('os.modeDesktop'), value: 'desktop' },
     { label: i18n.global.t('os.modeClassic'), value: 'classic' },
@@ -103,6 +155,11 @@ const uiModeModel = computed({
         }
     },
 });
+
+const resetDefaults = () => {
+    desktopStore.resetDesktopDefaults();
+    MsgSuccess(String(i18n.global.t('os.resetDesktopDone')));
+};
 </script>
 
 <style scoped lang="scss">
@@ -174,6 +231,12 @@ const uiModeModel = computed({
     align-items: center;
     justify-content: space-between;
     gap: 16px;
+
+    &.os-pers-row-col {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
 }
 
 .os-pers-row-title {

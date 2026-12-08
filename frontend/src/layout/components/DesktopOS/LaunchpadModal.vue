@@ -11,16 +11,23 @@
             >
                 <div class="os-launchpad-inner">
                     <div class="os-launchpad-head">
-                        <div class="os-launchpad-search">
-                            <el-icon><Search /></el-icon>
-                            <input
-                                ref="searchInputRef"
-                                v-model="query"
-                                type="text"
-                                :placeholder="$t('os.launchpadSearchPlaceholder')"
-                                autocomplete="off"
-                            />
-                            <button v-if="query" type="button" class="os-lp-clear" @click="query = ''">×</button>
+                        <div class="os-launchpad-search-row">
+                            <div class="os-launchpad-search">
+                                <el-icon><Search /></el-icon>
+                                <input
+                                    ref="searchInputRef"
+                                    v-model="query"
+                                    type="text"
+                                    :placeholder="$t('os.launchpadSearchPlaceholder')"
+                                    autocomplete="off"
+                                />
+                                <button v-if="query" type="button" class="os-lp-clear" @click="query = ''">×</button>
+                            </div>
+
+                            <button type="button" class="os-lp-add-btn" @click="openCustomCreator">
+                                <el-icon><Plus /></el-icon>
+                                <span>{{ $t('os.addCustomApp') }}</span>
+                            </button>
                         </div>
 
                         <div class="os-launchpad-tabs">
@@ -43,25 +50,45 @@
 
                     <div v-else class="os-launchpad-grid">
                         <div v-for="app in filteredApps" :key="app.id" class="os-lp-card" @click="launch(app)">
-                            <button
-                                type="button"
-                                class="os-lp-pin"
-                                :class="{ 'is-pinned': isPinned(app.id) }"
-                                :title="isPinned(app.id) ? $t('os.unpinFromDock') : $t('os.pinToDock')"
-                                @click.stop="desktopStore.togglePinDock(app.id)"
-                            >
-                                ★
-                            </button>
+                            <div class="os-lp-badges" @click.stop>
+                                <el-tooltip
+                                    :content="isOnDesktop(app.id) ? $t('os.removeFromDesktop') : $t('os.showOnDesktop')"
+                                    placement="top"
+                                >
+                                    <button
+                                        type="button"
+                                        class="os-lp-badge-btn"
+                                        :class="{ 'is-on-desktop': isOnDesktop(app.id) }"
+                                        @click="toggleDesktop(app.id)"
+                                    >
+                                        <el-icon><Monitor /></el-icon>
+                                    </button>
+                                </el-tooltip>
+
+                                <el-tooltip
+                                    :content="isPinned(app.id) ? $t('os.unpinFromDock') : $t('os.pinToDock')"
+                                    placement="top"
+                                >
+                                    <button
+                                        type="button"
+                                        class="os-lp-badge-btn"
+                                        :class="{ 'is-pinned': isPinned(app.id) }"
+                                        @click="desktopStore.togglePinDock(app.id)"
+                                    >
+                                        ★
+                                    </button>
+                                </el-tooltip>
+                            </div>
+
                             <OsAppIcon :icon-key="app.iconKey" :remote-icon="app.remoteIcon" size="xl" />
                             <span class="os-lp-name">{{ resolveAppTitle(app) }}</span>
-                            <span class="os-lp-sub font-mono-num">
-                                {{ app.isExternal ? $t('os.webApp') : app.path }}
-                            </span>
                         </div>
                     </div>
 
                     <div class="os-lp-footer">
-                        <span>ESC · {{ $t('header.closeHint') }}</span>
+                        <button type="button" class="os-lp-esc-pill" @click="desktopStore.launchpadOpen = false">
+                            ESC · {{ $t('header.closeHint') }}
+                        </button>
                     </div>
                 </div>
             </div>
@@ -71,8 +98,9 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { Search } from '@element-plus/icons-vue';
+import { Monitor, Plus, Search } from '@element-plus/icons-vue';
 import { DesktopStore, resolveAppTitle, type OSAppDef } from '@/store/modules/desktop';
+import { MsgSuccess } from '@/utils/message';
 import i18n from '@/lang';
 import OsAppIcon from './OsAppIcon.vue';
 
@@ -98,11 +126,23 @@ const filteredApps = computed(() => {
         }
         if (!q) return true;
         const title = resolveAppTitle(app).toLowerCase();
-        return title.includes(q) || app.path.toLowerCase().includes(q) || app.id.toLowerCase().includes(q);
+        return title.includes(q) || app.id.toLowerCase().includes(q);
     });
 });
 
 const isPinned = (appId: string) => desktopStore.pinnedAppIds.includes(appId);
+const isOnDesktop = (appId: string) => desktopStore.isOnDesktop(appId);
+
+const toggleDesktop = (appId: string) => {
+    const currently = isOnDesktop(appId);
+    desktopStore.toggleDesktopApp(appId);
+    MsgSuccess(String(i18n.global.t(currently ? 'os.desktopRemoved' : 'os.desktopAdded')));
+};
+
+const openCustomCreator = () => {
+    desktopStore.launchpadOpen = false;
+    desktopStore.openCustomAppModal(null);
+};
 
 const launch = (app: OSAppDef) => {
     desktopStore.openApp(app);
@@ -137,19 +177,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     z-index: 450;
     display: flex;
     justify-content: center;
-    padding: 56px 24px 32px;
-    background: rgba(6, 11, 20, 0.72);
-    backdrop-filter: blur(28px) saturate(140%);
-    -webkit-backdrop-filter: blur(28px) saturate(140%);
+    padding: 58px 24px 104px;
+    background: rgba(5, 9, 18, 0.88);
+    backdrop-filter: blur(36px) saturate(150%);
+    -webkit-backdrop-filter: blur(36px) saturate(150%);
     overflow-y: auto;
 }
 
 .os-launchpad-inner {
     width: 100%;
-    max-width: 1040px;
+    max-width: 1060px;
+    min-height: 100%;
     display: flex;
     flex-direction: column;
-    gap: 28px;
+    gap: 24px;
 }
 
 .os-launchpad-head {
@@ -159,18 +200,28 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     gap: 14px;
 }
 
-.os-launchpad-search {
+.os-launchpad-search-row {
     width: 100%;
-    max-width: 420px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.os-launchpad-search {
+    flex: 1 1 320px;
+    max-width: 440px;
     height: 42px;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 0 14px;
+    padding: 0 15px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.11);
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.2);
     color: #f8fafc;
+    box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.45);
 
     input {
         flex: 1;
@@ -184,6 +235,28 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
         &::placeholder {
             color: rgba(226, 232, 240, 0.62);
         }
+    }
+}
+
+.os-lp-add-btn {
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(45, 212, 191, 0.45);
+    background: rgba(20, 184, 166, 0.2);
+    color: #ccfbf1;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.16s ease;
+
+    &:hover {
+        background: rgba(20, 184, 166, 0.34);
+        border-color: rgba(45, 212, 191, 0.72);
+        color: #ffffff;
     }
 }
 
@@ -204,11 +277,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 }
 
 .os-lp-tab {
-    padding: 5px 14px;
+    padding: 6px 15px;
     border-radius: 999px;
     border: 1px solid rgba(255, 255, 255, 0.14);
     background: rgba(255, 255, 255, 0.06);
-    color: rgba(226, 232, 240, 0.8);
+    color: rgba(226, 232, 240, 0.82);
     font-size: 12.5px;
     cursor: pointer;
     transition: all 0.16s ease;
@@ -219,15 +292,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 
     &.is-active {
         background: rgba(20, 184, 166, 0.28);
-        border-color: rgba(45, 212, 191, 0.55);
+        border-color: rgba(45, 212, 191, 0.6);
         color: #ffffff;
+        font-weight: 600;
     }
 }
 
 .os-launchpad-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-    gap: 22px 16px;
+    grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+    gap: 20px 14px;
 }
 
 .os-lp-card {
@@ -235,41 +309,68 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 9px;
-    padding: 14px 8px;
+    gap: 10px;
+    padding: 18px 8px 14px;
     border-radius: 16px;
+    border: 1px solid transparent;
     cursor: pointer;
     transition:
         background-color 0.16s ease,
+        border-color 0.16s ease,
         transform 0.16s ease;
 
     &:hover {
-        background: rgba(255, 255, 255, 0.09);
+        background: rgba(255, 255, 255, 0.1);
+        border-color: rgba(255, 255, 255, 0.14);
         transform: translateY(-2px);
 
-        .os-lp-pin {
+        .os-lp-badges {
             opacity: 1;
         }
     }
 }
 
-.os-lp-pin {
+.os-lp-badges {
     position: absolute;
-    top: 8px;
-    right: 10px;
-    border: none;
-    background: transparent;
-    color: rgba(226, 232, 240, 0.45);
-    font-size: 13px;
-    cursor: pointer;
+    top: 7px;
+    right: 7px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
     opacity: 0;
-    transition:
-        opacity 0.14s ease,
-        color 0.14s ease;
+    transition: opacity 0.14s ease;
+
+    &:has(.is-pinned),
+    &:has(.is-on-desktop) {
+        opacity: 1;
+    }
+}
+
+.os-lp-badge-btn {
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.55);
+    color: rgba(226, 232, 240, 0.52);
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.14s ease;
+
+    &:hover {
+        color: #ffffff;
+        background: rgba(15, 23, 42, 0.85);
+    }
 
     &.is-pinned {
-        opacity: 1;
         color: #fbbf24;
+    }
+
+    &.is-on-desktop {
+        color: #2dd4bf;
     }
 }
 
@@ -278,20 +379,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     font-weight: 500;
     color: #f8fafc;
     text-align: center;
-    line-height: 1.3;
-}
-
-.os-lp-sub {
-    max-width: 100%;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 10.5px;
-    color: rgba(203, 213, 225, 0.6);
+    word-break: break-word;
 }
 
 .os-lp-empty {
-    padding: 48px 0;
+    padding: 56px 0;
     text-align: center;
     color: rgba(226, 232, 240, 0.72);
     font-size: 14px;
@@ -299,9 +396,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 
 .os-lp-footer {
     margin-top: auto;
-    text-align: center;
+    padding-top: 8px;
+    display: flex;
+    justify-content: center;
+}
+
+.os-lp-esc-pill {
+    padding: 5px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(226, 232, 240, 0.82);
     font-size: 12px;
-    color: rgba(203, 213, 225, 0.6);
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &:hover {
+        background: rgba(255, 255, 255, 0.16);
+        color: #ffffff;
+    }
 }
 
 .os-launchpad-fade-enter-active,

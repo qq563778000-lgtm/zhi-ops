@@ -18,7 +18,11 @@
             stroke-linejoin="round"
             aria-hidden="true"
         >
-            <template v-if="iconKey === 'monitor'">
+            <template v-if="iconKey === 'ecosystem'">
+                <path d="M12 3 4.5 7.2v9.6L12 21l7.5-4.2V7.2L12 3Z" />
+                <path d="M12 12 4.5 7.2M12 12l7.5-4.8M12 12v9" />
+            </template>
+            <template v-else-if="iconKey === 'monitor'">
                 <path d="M3 12h4l2.5-6 4 12 2.5-6H21" />
                 <circle cx="19" cy="6" r="1.4" fill="currentColor" stroke="none" />
             </template>
@@ -59,7 +63,7 @@
                 <path d="M12 8.2v4.3l3 1.8" />
                 <path d="M9.5 2.8h5" />
             </template>
-            <template v-else-if="iconKey === 'firewall'">
+            <template v-else-if="iconKey === 'firewall' || iconKey === 'security'">
                 <path d="M12 3.2 4.8 6.2v5.4c0 4.6 3.1 8.1 7.2 9.2 4.1-1.1 7.2-4.6 7.2-9.2V6.2L12 3.2Z" />
                 <path d="m9.2 12.1 2 2 3.8-4" />
             </template>
@@ -73,12 +77,50 @@
                 <path d="M12 3.5 14.2 9.2 20 11.5l-5.8 2.3L12 19.5l-2.2-5.7L4 11.5l5.8-2.3L12 3.5Z" />
                 <circle cx="18.2" cy="5.5" r="1.2" fill="currentColor" stroke="none" />
             </template>
+            <template v-else-if="iconKey === 'ollama' || iconKey === 'open-webui'">
+                <path d="M5 10.5a7 7 0 0 1 14 0v4.2a3.3 3.3 0 0 1-3.3 3.3H8.3A3.3 3.3 0 0 1 5 14.7v-4.2Z" />
+                <circle cx="9.5" cy="12" r="1" fill="currentColor" stroke="none" />
+                <circle cx="14.5" cy="12" r="1" fill="currentColor" stroke="none" />
+                <path d="M9.5 15.2c1.4.8 3.6.8 5 0" />
+            </template>
+            <template v-else-if="iconKey === 'gpu'">
+                <rect x="4.5" y="6" width="15" height="12" rx="2.2" />
+                <circle cx="10" cy="12" r="2.6" />
+                <path d="M15 9.5v5M17.2 10.5v3" />
+            </template>
+            <template v-else-if="iconKey === 'mcp'">
+                <circle cx="7" cy="7" r="2.2" />
+                <circle cx="17" cy="7" r="2.2" />
+                <circle cx="12" cy="17" r="2.2" />
+                <path d="m8.8 8.3 2.3 6.5M15.2 8.3l-2.3 6.5M9.2 7h5.6" />
+            </template>
+            <template v-else-if="iconKey === 'process' || iconKey === 'supervisor'">
+                <rect x="3.5" y="5" width="7" height="5" rx="1.4" />
+                <rect x="13.5" y="5" width="7" height="5" rx="1.4" />
+                <rect x="8.5" y="14" width="7" height="5" rx="1.4" />
+                <path d="M7 10v2h10v-2M12 12v2" />
+            </template>
+            <template v-else-if="iconKey === 'network' || iconKey === 'lucky'">
+                <circle cx="12" cy="5.5" r="2" />
+                <circle cx="6" cy="17.5" r="2" />
+                <circle cx="18" cy="17.5" r="2" />
+                <path d="M12 7.5v4.5m0 0-5 3.6m5-3.6 5 3.6" />
+            </template>
+            <template v-else-if="iconKey === 'ssh'">
+                <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+                <path d="M8.5 11.5a2 2 0 1 1 0-4 2 2 0 0 1 0 4Zm0 0 4.5 4.5M14 14l2-2" />
+            </template>
+            <template v-else-if="iconKey === 'ssl'">
+                <rect x="5" y="10.5" width="14" height="9.5" rx="2.2" />
+                <path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" />
+                <circle cx="12" cy="15" r="1.2" fill="currentColor" stroke="none" />
+            </template>
             <template v-else-if="iconKey === 'toolbox'">
                 <path
                     d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-4.8 4.8a1.6 1.6 0 0 0 2.3 2.3l4.8-4.8a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.3-2.3 2.3-2.3Z"
                 />
             </template>
-            <template v-else-if="iconKey === 'logs'">
+            <template v-else-if="iconKey === 'logs' || iconKey === 'memos'">
                 <rect x="5" y="3.5" width="14" height="17" rx="2.2" />
                 <path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4.5" />
             </template>
@@ -109,6 +151,72 @@
                 <rect x="3" y="4.5" width="18" height="13" rx="2.4" />
                 <path d="M8.5 20h7M12 17.5V20" />
                 <path d="M6.5 9h5v4h-5z" opacity="0.6" />
+            </template>
+            <!-- Ecosystem App Icons -->
+            <template v-else-if="iconKey === 'jellyfin'">
+                <polygon points="8,5.5 18.5,12 8,18.5" />
+            </template>
+            <template v-else-if="iconKey === 'navidrome'">
+                <circle cx="9" cy="16.5" r="2.5" />
+                <circle cx="17" cy="14.5" r="2.5" />
+                <path d="M11.5 16.5V6.5l8-1.5v9.5" />
+            </template>
+            <template v-else-if="iconKey === 'qbittorrent'">
+                <path d="M12 4.5v10m0 0-3.8-3.8M12 14.5l3.8-3.8" />
+                <path d="M5 17.5h14" />
+            </template>
+            <template v-else-if="iconKey === 'openlist' || iconKey === 'nextcloud'">
+                <path d="M7.5 17.5h9.5a3.5 3.5 0 0 0 .5-6.95A5.2 5.2 0 0 0 7.4 9.3 3.8 3.8 0 0 0 7.5 17.5Z" />
+            </template>
+            <template v-else-if="iconKey === 'immich'">
+                <rect x="4" y="5" width="16" height="14" rx="2.4" />
+                <circle cx="9" cy="9.5" r="1.3" fill="currentColor" stroke="none" />
+                <path d="m6.5 16.5 4-4.2 3 3 2.5-2.3 2.5 3.5" />
+            </template>
+            <template v-else-if="iconKey === 'syncthing'">
+                <path d="M18.5 12a6.5 6.5 0 0 1-11.2 4.5M5.5 12a6.5 6.5 0 0 1 11.2-4.5" />
+                <path d="M16.5 5v3.2h3.2M4.3 15.8h3.2V19" />
+            </template>
+            <template v-else-if="iconKey === 'filebrowser'">
+                <path d="M4 6.5a2 2 0 0 1 2-2h4l1.5 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11Z" />
+                <circle cx="11.5" cy="12.5" r="2.2" />
+                <path d="m13.2 14.2 1.8 1.8" />
+            </template>
+            <template v-else-if="iconKey === 'gitea'">
+                <circle cx="7" cy="6.5" r="2" />
+                <circle cx="7" cy="17.5" r="2" />
+                <circle cx="17" cy="9.5" r="2" />
+                <path d="M7 8.5v7M9 17c4 0 8-2 8-5.5" />
+            </template>
+            <template v-else-if="iconKey === 'code-server'">
+                <path d="m8.5 8-4.5 4 4.5 4M15.5 8l4.5 4-4.5 4M13 6.5l-2 11" />
+            </template>
+            <template v-else-if="iconKey === 'vaultwarden'">
+                <rect x="4.5" y="10" width="15" height="10" rx="2.4" />
+                <path d="M8 10V7.5a4 4 0 0 1 8 0V10" />
+                <path d="M12 14v2.5" />
+            </template>
+            <template v-else-if="iconKey === 'home-assistant'">
+                <path d="M4 11.5 12 4.5l8 7" />
+                <path d="M6.5 9.8V19h11V9.8" />
+                <path d="M10.5 19v-4.5h3V19" />
+            </template>
+            <template v-else-if="iconKey === 'uptime-kuma'">
+                <path d="M3.5 13h3.8l2.2-5 3.2 8 2.2-4.5h5.6" />
+                <circle cx="19" cy="7" r="1.5" fill="currentColor" stroke="none" />
+            </template>
+            <template v-else-if="iconKey === 'dozzle'">
+                <rect x="4" y="5" width="16" height="14" rx="2" />
+                <path d="M7.5 9.5h9M7.5 13h6M7.5 16h4" />
+            </template>
+            <template v-else-if="iconKey === 'adguardhome'">
+                <path d="M12 3.5 5 6.8v4.8c0 4.6 2.9 7.8 7 8.9 4.1-1.1 7-4.3 7-8.9V6.8L12 3.5Z" />
+                <path d="M9.5 12h5M12 9.5v5" />
+            </template>
+            <template v-else-if="iconKey === 'webapp-custom'">
+                <rect x="3.8" y="4.8" width="16.4" height="14.4" rx="2.8" />
+                <path d="M3.8 9.2h16.4" />
+                <path d="M9.5 14h5M12 11.5v5" />
             </template>
             <template v-else>
                 <rect x="4" y="4" width="16" height="16" rx="4" />
@@ -195,16 +303,16 @@ const customStyle = computed(() => {
         }
     }
     &.is-lg {
-        width: 58px;
-        height: 58px;
+        width: 56px;
+        height: 56px;
         .os-squircle-svg {
-            width: 30px;
-            height: 30px;
+            width: 29px;
+            height: 29px;
         }
     }
     &.is-xl {
-        width: 68px;
-        height: 68px;
+        width: 66px;
+        height: 66px;
         .os-squircle-svg {
             width: 34px;
             height: 34px;
@@ -235,6 +343,9 @@ const customStyle = computed(() => {
     filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.22));
 }
 
+.theme-ecosystem {
+    background: linear-gradient(145deg, #06b6d4 0%, #2563eb 100%);
+}
 .theme-monitor {
     background: linear-gradient(145deg, #10b981 0%, #047857 100%);
 }
@@ -259,14 +370,31 @@ const customStyle = computed(() => {
 .theme-cronjobs {
     background: linear-gradient(145deg, #f59e0b 0%, #d97706 100%);
 }
-.theme-firewall {
+.theme-firewall,
+.theme-security {
     background: linear-gradient(145deg, #ef4444 0%, #b91c1c 100%);
 }
 .theme-disk {
     background: linear-gradient(145deg, #64748b 0%, #334155 100%);
 }
-.theme-ai {
+.theme-ai,
+.theme-ollama,
+.theme-gpu,
+.theme-mcp {
     background: linear-gradient(145deg, #a855f7 0%, #7e22ce 100%);
+}
+.theme-process,
+.theme-supervisor {
+    background: linear-gradient(145deg, #14b8a6 0%, #0f766e 100%);
+}
+.theme-network {
+    background: linear-gradient(145deg, #0ea5e9 0%, #0369a1 100%);
+}
+.theme-ssh {
+    background: linear-gradient(145deg, #475569 0%, #1e293b 100%);
+}
+.theme-ssl {
+    background: linear-gradient(145deg, #10b981 0%, #065f46 100%);
 }
 .theme-toolbox {
     background: linear-gradient(145deg, #f97316 0%, #c2410c 100%);
@@ -287,5 +415,62 @@ const customStyle = computed(() => {
 }
 .theme-desktop {
     background: linear-gradient(145deg, #0d9488 0%, #115e59 100%);
+}
+.theme-jellyfin {
+    background: linear-gradient(145deg, #6366f1 0%, #7e22ce 100%);
+}
+.theme-navidrome {
+    background: linear-gradient(145deg, #ec4899 0%, #be185d 100%);
+}
+.theme-qbittorrent {
+    background: linear-gradient(145deg, #3b82f6 0%, #1d4ed8 100%);
+}
+.theme-openlist {
+    background: linear-gradient(145deg, #06b6d4 0%, #0284c7 100%);
+}
+.theme-immich {
+    background: linear-gradient(145deg, #f43f5e 0%, #e11d48 100%);
+}
+.theme-nextcloud {
+    background: linear-gradient(145deg, #0284c7 0%, #0369a1 100%);
+}
+.theme-syncthing {
+    background: linear-gradient(145deg, #10b981 0%, #059669 100%);
+}
+.theme-filebrowser {
+    background: linear-gradient(145deg, #f59e0b 0%, #b45309 100%);
+}
+.theme-gitea {
+    background: linear-gradient(145deg, #22c55e 0%, #15803d 100%);
+}
+.theme-code-server {
+    background: linear-gradient(145deg, #0ea5e9 0%, #1e40af 100%);
+}
+.theme-vaultwarden {
+    background: linear-gradient(145deg, #2563eb 0%, #1e3a8a 100%);
+}
+.theme-memos {
+    background: linear-gradient(145deg, #eab308 0%, #ca8a04 100%);
+}
+.theme-lucky {
+    background: linear-gradient(145deg, #f97316 0%, #ea580c 100%);
+}
+.theme-home-assistant {
+    background: linear-gradient(145deg, #0ea5e9 0%, #0284c7 100%);
+}
+.theme-uptime-kuma {
+    background: linear-gradient(145deg, #10b981 0%, #047857 100%);
+}
+.theme-dozzle {
+    background: linear-gradient(145deg, #14b8a6 0%, #0f766e 100%);
+}
+.theme-open-webui {
+    background: linear-gradient(145deg, #8b5cf6 0%, #4c1d95 100%);
+}
+.theme-adguardhome {
+    background: linear-gradient(145deg, #10b981 0%, #065f46 100%);
+}
+.theme-webapp-custom {
+    background: linear-gradient(145deg, #38bdf8 0%, #6366f1 100%);
 }
 </style>
