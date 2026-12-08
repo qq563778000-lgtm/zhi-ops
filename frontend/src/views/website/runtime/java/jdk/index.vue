@@ -66,6 +66,10 @@
                     <el-col :xs="24" :md="12">
                         <el-form-item :label="$t('javaOps.profileFile')">
                             <el-input :model-value="globalEnv.profilePath || '/etc/profile.d/zhiops-java.sh'" disabled />
+                            <div v-if="globalEnv.activeJavaBin" class="mt-1 flex items-center gap-1 text-xs text-gray-400">
+                                <span>java: {{ globalEnv.activeJavaBin }}</span>
+                                <CopyButton :content="globalEnv.activeJavaBin" />
+                            </div>
                         </el-form-item>
                     </el-col>
                     <el-col :xs="24" :md="12">
@@ -92,6 +96,12 @@
                     </div>
                 </el-form-item>
             </el-form>
+
+            <el-collapse v-if="globalEnv.profileContent" class="mt-3">
+                <el-collapse-item :title="`${$t('javaOps.previewProfile')} (${globalEnv.profilePath || '/etc/profile.d/zhiops-java.sh'})`" name="profile">
+                    <pre class="overflow-auto rounded bg-slate-950 p-3 font-mono text-xs text-slate-200 whitespace-pre-wrap">{{ globalEnv.profileContent }}</pre>
+                </el-collapse-item>
+            </el-collapse>
         </el-card>
 
         <!-- Registered JDK List -->
@@ -114,6 +124,9 @@
             </template>
 
             <el-table :data="envs" border stripe>
+                <template #empty>
+                    <el-empty :description="$t('commons.msg.noneData')" />
+                </template>
                 <el-table-column :label="$t('commons.table.name')" prop="name" min-width="150" show-overflow-tooltip>
                     <template #default="{ row }">
                         <div class="flex items-center gap-1.5">
@@ -188,7 +201,7 @@
             width="620px"
             destroy-on-close
         >
-            <el-form :model="jdkForm" label-width="140px">
+            <el-form ref="jdkFormRef" :model="jdkForm" :rules="jdkRules" label-width="140px">
                 <el-form-item v-if="!jdkEditMode" :label="$t('javaOps.importWay')">
                     <el-radio-group v-model="jdkImportWay">
                         <el-radio value="path">{{ $t('javaOps.existingDirPath') }}</el-radio>
@@ -196,12 +209,12 @@
                     </el-radio-group>
                 </el-form-item>
 
-                <el-form-item :label="$t('commons.table.name')" required>
+                <el-form-item :label="$t('commons.table.name')" prop="name">
                     <el-input v-model="jdkForm.name" placeholder="e.g. temurin-17 / custom-jdk21" />
                 </el-form-item>
 
                 <template v-if="jdkImportWay === 'path' || jdkEditMode">
-                    <el-form-item :label="$t('javaOps.jdkPath')" required>
+                    <el-form-item :label="$t('javaOps.jdkPath')" prop="jdkPath">
                         <el-input v-model="jdkForm.jdkPath" placeholder="/opt/jdk/jdk-17.0.12 or .../bin/java">
                             <template #append>
                                 <el-button @click="pickDir('jdkPath')">
@@ -224,7 +237,7 @@
                 </template>
 
                 <template v-else>
-                    <el-form-item :label="$t('javaOps.archivePath')" required>
+                    <el-form-item :label="$t('javaOps.archivePath')" prop="archivePath">
                         <el-input v-model="jdkForm.archivePath" placeholder="/tmp/OpenJDK17.tar.gz (.tar.gz / .tgz / .zip)">
                             <template #append>
                                 <el-button @click="pickFile('archivePath')">
@@ -247,7 +260,7 @@
                         </div>
                     </el-form-item>
                     <el-form-item :label="$t('javaOps.installDir')">
-                        <el-input v-model="jdkForm.installDir" placeholder="/opt/zhiops/jdk/custom-17">
+                        <el-input v-model="jdkForm.installDir" :placeholder="`/opt/zhiops/jdk/${jdkForm.name || '<name>'}`">
                             <template #append>
                                 <el-button @click="pickDir('installDir')">
                                     <el-icon><FolderOpened /></el-icon>
@@ -275,8 +288,8 @@
 
         <!-- Online Install LTS JDK Dialog -->
         <el-dialog v-model="installDialogOpen" :title="$t('javaOps.onlineInstallJdk')" width="560px" destroy-on-close>
-            <el-form :model="installForm" label-width="140px">
-                <el-form-item :label="$t('javaOps.majorVersion')" required>
+            <el-form ref="installFormRef" :model="installForm" :rules="installRules" label-width="140px">
+                <el-form-item :label="$t('javaOps.majorVersion')" prop="majorVersion">
                     <el-select v-model="installForm.majorVersion" class="w-full" @change="onInstallVersionChange">
                         <el-option :value="8" label="Java 8 (LTS)" />
                         <el-option :value="11" label="Java 11 (LTS)" />
@@ -291,7 +304,7 @@
                         <el-option value="corretto" label="Amazon Corretto" />
                     </el-select>
                 </el-form-item>
-                <el-form-item :label="$t('commons.table.name')" required>
+                <el-form-item :label="$t('commons.table.name')" prop="name">
                     <el-input v-model="installForm.name" />
                 </el-form-item>
                 <el-form-item :label="$t('javaOps.customDownloadUrl')">
@@ -366,6 +379,7 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
+import type { FormInstance, FormRules } from 'element-plus';
 import { JavaOps } from '@/api/interface/java-ops';
 import {
     createJavaEnv,
@@ -382,6 +396,7 @@ import {
 } from '@/api/modules/java-ops';
 import { uploadFileData } from '@/api/modules/files';
 import FileList from '@/components/file-list/index.vue';
+import CopyButton from '@/components/copy-button/index.vue';
 import TaskLog from '@/components/log/task/index.vue';
 import { MsgError, MsgSuccess } from '@/utils/message';
 import { ElMessageBox } from 'element-plus';
@@ -412,6 +427,7 @@ const savingGlobal = ref(false);
 const jdkDialogOpen = ref(false);
 const jdkEditMode = ref(false);
 const jdkImportWay = ref<'path' | 'archive'>('path');
+const jdkFormRef = ref<FormInstance>();
 const jdkForm = reactive({
     id: 0,
     name: '',
@@ -421,6 +437,33 @@ const jdkForm = reactive({
     isDefault: false,
     remark: '',
 });
+const jdkRules: FormRules = {
+    name: [{ required: true, message: i18n.global.t('commons.rule.requiredInput'), trigger: 'blur' }],
+    jdkPath: [
+        {
+            validator: (_rule, val, cb) => {
+                if ((jdkImportWay.value === 'path' || jdkEditMode.value) && !String(val || '').trim()) {
+                    cb(new Error(i18n.global.t('commons.rule.requiredInput')));
+                } else {
+                    cb();
+                }
+            },
+            trigger: 'blur',
+        },
+    ],
+    archivePath: [
+        {
+            validator: (_rule, val, cb) => {
+                if (!jdkEditMode.value && jdkImportWay.value === 'archive' && !String(val || '').trim()) {
+                    cb(new Error(i18n.global.t('commons.rule.requiredInput')));
+                } else {
+                    cb();
+                }
+            },
+            trigger: 'blur',
+        },
+    ],
+};
 const validatingJdk = ref(false);
 const uploadingArchive = ref(false);
 const submittingJdk = ref(false);
@@ -428,6 +471,7 @@ const jdkValidation = ref<JavaOps.JavaEnvValidation | null>(null);
 
 const installDialogOpen = ref(false);
 const installingJdk = ref(false);
+const installFormRef = ref<FormInstance>();
 const installForm = reactive<JavaOps.JavaEnvInstallReq>({
     name: 'temurin-17',
     majorVersion: 17,
@@ -436,6 +480,10 @@ const installForm = reactive<JavaOps.JavaEnvInstallReq>({
     installDir: '/opt/zhiops/jdk/temurin-17',
     setDefault: true,
 });
+const installRules: FormRules = {
+    majorVersion: [{ required: true, message: i18n.global.t('commons.rule.requiredSelect'), trigger: 'change' }],
+    name: [{ required: true, message: i18n.global.t('commons.rule.requiredInput'), trigger: 'blur' }],
+};
 
 const scanDialogOpen = ref(false);
 const scanning = ref(false);
@@ -525,11 +573,12 @@ const openCustomJdkDialog = () => {
         name: '',
         jdkPath: '',
         archivePath: '',
-        installDir: '/opt/zhiops/jdk',
+        installDir: '',
         isDefault: envs.value.length === 0,
         remark: '',
     });
     jdkValidation.value = null;
+    jdkFormRef.value?.clearValidate();
     jdkDialogOpen.value = true;
 };
 
@@ -546,6 +595,7 @@ const openEditJdkDialog = (row: JavaOps.JavaEnvInfo) => {
         remark: row.remark,
     });
     jdkValidation.value = null;
+    jdkFormRef.value?.clearValidate();
     jdkDialogOpen.value = true;
 };
 
@@ -587,6 +637,8 @@ const handleJdkArchiveUpload = async (uploadFile: any) => {
 };
 
 const submitJdkDialog = async () => {
+    const valid = await jdkFormRef.value?.validate().catch(() => false);
+    if (!valid) return;
     submittingJdk.value = true;
     try {
         if (jdkEditMode.value) {
@@ -603,7 +655,7 @@ const submitJdkDialog = async () => {
                 name: jdkForm.name,
                 jdkPath: jdkImportWay.value === 'path' ? jdkForm.jdkPath : undefined,
                 archivePath: jdkImportWay.value === 'archive' ? jdkForm.archivePath : undefined,
-                installDir: jdkImportWay.value === 'archive' ? jdkForm.installDir : undefined,
+                installDir: jdkImportWay.value === 'archive' ? jdkForm.installDir || undefined : undefined,
                 source: 'custom',
                 isDefault: jdkForm.isDefault,
                 remark: jdkForm.remark,
@@ -619,6 +671,7 @@ const submitJdkDialog = async () => {
 
 const openInstallDialog = () => {
     onInstallVersionChange();
+    installFormRef.value?.clearValidate();
     installDialogOpen.value = true;
 };
 
@@ -629,6 +682,8 @@ const onInstallVersionChange = () => {
 };
 
 const submitInstallJdk = async () => {
+    const valid = await installFormRef.value?.validate().catch(() => false);
+    if (!valid) return;
     installingJdk.value = true;
     try {
         const taskID = newUUID();

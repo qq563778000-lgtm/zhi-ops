@@ -79,6 +79,14 @@ export const operateJavaApp = (id: number, operate: 'start' | 'stop' | 'restart'
     return http.post('/java/apps/operate', { id, operate }, TimeoutEnum.T_3M);
 };
 
+export const batchOperateJavaApps = (ids: number[], operate: 'start' | 'stop' | 'restart' | 'enable' | 'disable') => {
+    return http.post('/java/apps/batch-operate', { ids, operate }, TimeoutEnum.T_5M);
+};
+
+export const checkJavaAppHealth = (id: number) => {
+    return http.get<JavaOps.JavaAppHealthCheckRes>(`/java/apps/${id}/health`);
+};
+
 export const switchJavaAppMode = (id: number, deployMode: 'service' | 'traditional', restartAfter = false) => {
     return http.post<JavaOps.JavaAppInfo>('/java/apps/mode', { id, deployMode, restartAfter }, TimeoutEnum.T_3M);
 };
@@ -99,8 +107,8 @@ export const deleteJavaAppBackup = (id: number, backupID: string) => {
     return http.post('/java/apps/backup/del', { id, backupID });
 };
 
-export const getJavaAppLogs = (id: number, source: 'file' | 'journal' = 'file', lines = 300) => {
-    return http.post<JavaOps.JavaAppLogRes>('/java/apps/logs', { id, source, lines });
+export const getJavaAppLogs = (id: number, source: 'file' | 'journal' = 'file', lines = 300, filter = '') => {
+    return http.post<JavaOps.JavaAppLogRes>('/java/apps/logs', { id, source, lines, filter });
 };
 
 export const previewJavaAppScripts = (id: number) => {

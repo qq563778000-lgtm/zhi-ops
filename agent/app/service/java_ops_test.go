@@ -291,3 +291,14 @@ func TestJavaAppArtifactsAndBackups(t *testing.T) {
 	}
 }
 
+func TestFilterLogLines(t *testing.T) {
+	raw := "2026-12-08 INFO Started Application\n2026-12-08 ERROR Connection refused\n2026-12-08 WARN Retry 1"
+	got := filterLogLines(raw, "error")
+	if got != "2026-12-08 ERROR Connection refused" {
+		t.Fatalf("unexpected filtered log output: %q", got)
+	}
+	if all := filterLogLines(raw, ""); all != raw {
+		t.Fatalf("expected unfiltered output when filter is empty")
+	}
+}
+

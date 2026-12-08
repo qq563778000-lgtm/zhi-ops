@@ -40,8 +40,16 @@ export const listHostNginxSites = () => {
     return http.get<HostNginx.SiteItem[]>('/host-nginx/sites');
 };
 
+export const previewHostNginxSite = (req: HostNginx.SiteSaveReq) => {
+    return http.post<string>('/host-nginx/sites/preview', req);
+};
+
 export const saveHostNginxSite = (req: HostNginx.SiteSaveReq) => {
     return http.post('/host-nginx/sites', req);
+};
+
+export const enableHostNginxStubStatus = () => {
+    return http.post<HostNginx.Overview>('/host-nginx/stub-status/enable', {});
 };
 
 export const toggleHostNginxSite = (fileName: string, enable: boolean) => {

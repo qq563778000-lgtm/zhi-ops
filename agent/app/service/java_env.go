@@ -109,8 +109,9 @@ func (s *JavaEnvService) Create(req request.JavaEnvCreate) (*response.JavaEnvInf
 			return nil, fmt.Errorf("JDK archive %q does not exist", archivePath)
 		}
 		installDir := strings.TrimSpace(req.InstallDir)
-		if installDir == "" {
-			installDir = filepath.Join(defaultJdkInstallBaseDir(), name)
+		baseJdkDir := defaultJdkInstallBaseDir()
+		if installDir == "" || filepath.Clean(installDir) == filepath.Clean(baseJdkDir) {
+			installDir = filepath.Join(baseJdkDir, name)
 		}
 		extractedHome, err := extractJdkArchive(archivePath, installDir)
 		if err != nil {

@@ -196,3 +196,38 @@ func TestListHostNginxSitesAndSnapshots(t *testing.T) {
 		t.Fatalf("unexpected snapshots list: %+v", snaps)
 	}
 }
+
+func TestApplyHostNginxPerfConfigPreservesSingleServerBlock(t *testing.T) {
+	sample := `user nginx;
+worker_processes auto;
+events {
+    worker_connections 1024;
+}
+http {
+    include /etc/nginx/mime.types;
+    server {
+        listen 80;
+        server_name localhost;
+        location / {
+            root /usr/share/nginx/html;
+        }
+    }
+}
+`
+	updated, err := applyHostNginxPerfConfig(sample, request.HostNginxPerfUpdateReq{
+		WorkerProcesses:   "2",
+		WorkerConnections: 2048,
+		ServerTokens:      "off",
+		Gzip:              "on",
+		GzipCompLevel:     5,
+	})
+	if err != nil {
+		t.Fatalf("applyHostNginxPerfConfig failed: %v", err)
+	}
+	if cnt := strings.Count(updated, "server_name localhost"); cnt != 1 {
+		t.Fatalf("expected exactly 1 server block after perf update, got %d:\n%s", cnt, updated)
+	}
+	if !strings.Contains(updated, "include /etc/nginx/mime.types;") {
+		t.Fatalf("expected existing include mime.types preserved:\n%s", updated)
+	}
+}

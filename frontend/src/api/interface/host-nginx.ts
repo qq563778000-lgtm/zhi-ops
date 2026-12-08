@@ -94,6 +94,7 @@ export namespace HostNginx {
         sslPort?: number;
         sslCertPath?: string;
         sslKeyPath?: string;
+        websiteSSLID?: number;
         forceHTTPS?: boolean;
         proxyTarget?: string;
         javaAppID?: number;

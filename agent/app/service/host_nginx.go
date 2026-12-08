@@ -16,6 +16,7 @@ import (
 
 	"github.com/qq563778000-lgtm/zhi-ops/agent/app/dto/request"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/app/dto/response"
+	"github.com/qq563778000-lgtm/zhi-ops/agent/app/model"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/app/repo"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/app/task"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/constant"
@@ -37,7 +38,9 @@ type IHostNginxService interface {
 	GetPerfConfig() (*response.HostNginxPerfConfig, error)
 	SavePerfConfig(req request.HostNginxPerfUpdateReq) error
 	ListSites() ([]response.HostNginxSiteItem, error)
+	PreviewSite(req request.HostNginxSiteSaveReq) (string, error)
 	SaveSite(req request.HostNginxSiteSaveReq) error
+	EnableStubStatus() (*response.HostNginxOverview, error)
 	ToggleSite(req request.HostNginxSiteToggleReq) error
 	DeleteSite(req request.HostNginxSiteDeleteReq) error
 	ListSnapshots() ([]response.HostNginxSnapshotItem, error)
@@ -389,6 +392,106 @@ func (s *HostNginxService) ListSites() ([]response.HostNginxSiteItem, error) {
 	return listHostNginxSitesInDir(prof.ConfDDir), nil
 }
 
+func hostNginxSSLPathsForRecord(prof hostNginxProfile, sslItem *model.WebsiteSSL) (string, string) {
+	baseDir := "/etc/nginx"
+	if prof.ConfPath != "" {
+		baseDir = filepath.Dir(prof.ConfPath)
+	} else if prof.ConfDDir != "" {
+		baseDir = filepath.Dir(prof.ConfDDir)
+	}
+	sslDir := filepath.Join(baseDir, "ssl")
+	safeDom := sanitizeSiteFileBase(sslItem.PrimaryDomain)
+	if safeDom == "" {
+		safeDom = fmt.Sprintf("cert-%d", sslItem.ID)
+	}
+	certPath := filepath.Join(sslDir, fmt.Sprintf("%s-%d.pem", safeDom, sslItem.ID))
+	keyPath := filepath.Join(sslDir, fmt.Sprintf("%s-%d.key", safeDom, sslItem.ID))
+	return certPath, keyPath
+}
+
+func materializeWebsiteSSLForHostNginx(prof hostNginxProfile, sslID uint) (string, string, error) {
+	sslItem, err := websiteSSLRepo.GetFirst(repo.WithByID(sslID))
+	if err != nil {
+		return "", "", fmt.Errorf("selected SSL certificate (id=%d) not found", sslID)
+	}
+	if strings.TrimSpace(sslItem.Pem) == "" || strings.TrimSpace(sslItem.PrivateKey) == "" {
+		if strings.TrimSpace(sslItem.CertPath) != "" && strings.TrimSpace(sslItem.PrivateKeyPath) != "" &&
+			fileExistsNonDir(sslItem.CertPath) && fileExistsNonDir(sslItem.PrivateKeyPath) {
+			return sslItem.CertPath, sslItem.PrivateKeyPath, nil
+		}
+		return "", "", fmt.Errorf("selected SSL certificate %q has empty PEM or private key content", sslItem.PrimaryDomain)
+	}
+	certPath, keyPath := hostNginxSSLPathsForRecord(prof, sslItem)
+	if err := os.MkdirAll(filepath.Dir(certPath), constant.DirPerm); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(certPath, []byte(sslItem.Pem), 0644); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(keyPath, []byte(sslItem.PrivateKey), 0600); err != nil {
+		return "", "", err
+	}
+	return certPath, keyPath, nil
+}
+
+func (s *HostNginxService) PreviewSite(req request.HostNginxSiteSaveReq) (string, error) {
+	if req.Mode == "raw" {
+		return req.RawContent, nil
+	}
+	prof := resolveHostNginxProfile()
+	if req.JavaAppID > 0 && strings.TrimSpace(req.ProxyTarget) == "" && len(req.UpstreamServers) == 0 {
+		if javaApp, err := javaAppRepo.GetFirst(repo.WithByID(req.JavaAppID)); err == nil && javaApp != nil && javaApp.Port > 0 {
+			req.ProxyTarget = fmt.Sprintf("http://127.0.0.1:%d", javaApp.Port)
+			if strings.TrimSpace(req.UpstreamName) == "" {
+				req.UpstreamName = "java_" + sanitizeUpstreamName(javaApp.Name)
+			}
+		}
+	}
+	if req.EnableSSL && req.WebsiteSSLID > 0 {
+		if sslItem, err := websiteSSLRepo.GetFirst(repo.WithByID(req.WebsiteSSLID)); err == nil && sslItem != nil {
+			certPath, keyPath := hostNginxSSLPathsForRecord(prof, sslItem)
+			req.SSLCertPath = certPath
+			req.SSLKeyPath = keyPath
+		}
+	}
+	return renderHostNginxSiteConfig(req)
+}
+
+func (s *HostNginxService) EnableStubStatus() (*response.HostNginxOverview, error) {
+	prof := resolveHostNginxProfile()
+	if prof.ConfDDir == "" {
+		return nil, fmt.Errorf("nginx conf.d directory is not configured")
+	}
+	if err := os.MkdirAll(prof.ConfDDir, constant.DirPerm); err != nil {
+		return nil, err
+	}
+	if prof.ConfPath != "" {
+		_ = ensureNginxConfDInclude(prof.ConfPath, prof.ConfDDir)
+	}
+	stubConf := `# Managed by ZhiOps Host Nginx Monitor
+server {
+    listen 127.0.0.1:18080;
+    server_name 127.0.0.1 localhost;
+
+    location = /nginx_status {
+        stub_status on;
+        access_log off;
+        allow 127.0.0.1;
+        allow ::1;
+        deny all;
+    }
+}
+`
+	stubPath := filepath.Join(prof.ConfDDir, "00-zhiops-stub-status.conf")
+	if err := writeHostNginxConfigSafely(prof, stubPath, stubConf, true); err != nil {
+		return nil, err
+	}
+	_ = settingRepo.UpdateValues(map[string]string{
+		constant.HostNginxStatusURLKey: "http://127.0.0.1:18080/nginx_status",
+	})
+	return s.GetOverview()
+}
+
 func (s *HostNginxService) SaveSite(req request.HostNginxSiteSaveReq) error {
 	prof := resolveHostNginxProfile()
 	if prof.ConfDDir == "" {
@@ -434,6 +537,14 @@ func (s *HostNginxService) SaveSite(req request.HostNginxSiteSaveReq) error {
 			if strings.TrimSpace(req.UpstreamName) == "" {
 				req.UpstreamName = "java_" + sanitizeUpstreamName(javaApp.Name)
 			}
+		}
+		if req.EnableSSL && req.WebsiteSSLID > 0 {
+			certPath, keyPath, sslErr := materializeWebsiteSSLForHostNginx(prof, req.WebsiteSSLID)
+			if sslErr != nil {
+				return sslErr
+			}
+			req.SSLCertPath = certPath
+			req.SSLKeyPath = keyPath
 		}
 		var genErr error
 		content, genErr = renderHostNginxSiteConfig(req)

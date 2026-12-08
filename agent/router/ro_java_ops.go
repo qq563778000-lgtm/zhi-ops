@@ -41,5 +41,7 @@ func (r *JavaOpsRouter) InitRouter(Router *gin.RouterGroup) {
 		appGroup.POST("/backup/del", baseApi.DeleteJavaAppBackup)
 		appGroup.POST("/logs", baseApi.GetJavaAppLogs)
 		appGroup.GET("/:id/preview", baseApi.PreviewJavaAppScripts)
+		appGroup.POST("/batch-operate", baseApi.BatchOperateJavaApps)
+		appGroup.GET("/:id/health", baseApi.CheckJavaAppHealth)
 	}
 }

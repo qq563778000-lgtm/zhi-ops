@@ -75,7 +75,7 @@ func (h *Http) UpdateDirective(key string, params []string) {
 	if key == "" || len(params) == 0 {
 		return
 	}
-	directives := h.GetDirectives()
+	directives := h.Directives
 	index := -1
 	for i, dir := range directives {
 		if dir.GetName() == key {
@@ -102,7 +102,7 @@ func (h *Http) UpdateDirective(key string, params []string) {
 }
 
 func (h *Http) RemoveDirective(key string, params []string) {
-	directives := h.GetDirectives()
+	directives := h.Directives
 	var newDirectives []IDirective
 	for _, dir := range directives {
 		if dir.GetName() == key {

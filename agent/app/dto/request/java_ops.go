@@ -160,8 +160,14 @@ type JavaAppDeleteBackupReq struct {
 	BackupID string `json:"backupID" validate:"required"`
 }
 
+type JavaAppBatchOperateReq struct {
+	IDs     []uint `json:"ids" validate:"required,min=1"`
+	Operate string `json:"operate" validate:"required,oneof=start stop restart enable disable"`
+}
+
 type JavaAppLogReq struct {
 	ID     uint   `json:"id" validate:"required"`
 	Source string `json:"source"`
 	Lines  int    `json:"lines"`
+	Filter string `json:"filter"`
 }

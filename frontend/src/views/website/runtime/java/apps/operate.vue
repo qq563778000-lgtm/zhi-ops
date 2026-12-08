@@ -1,15 +1,15 @@
 <template>
     <DrawerPro v-model="open" :header="isEdit ? $t('javaOps.editApp') : $t('javaOps.deployApp')" size="large">
-        <el-form ref="formRef" :model="form" label-width="145px" label-position="left">
-            <el-form-item :label="$t('commons.table.name')" required>
+        <el-form ref="formRef" :model="form" :rules="rules" label-width="145px" label-position="left">
+            <el-form-item :label="$t('commons.table.name')" prop="name">
                 <el-input v-model="form.name" :disabled="isEdit" placeholder="e.g. order-service" />
             </el-form-item>
 
-            <el-form-item :label="$t('javaOps.displayName')">
+            <el-form-item :label="$t('javaOps.displayName')" prop="displayName">
                 <el-input v-model="form.displayName" placeholder="e.g. 订单微服务" />
             </el-form-item>
 
-            <el-form-item :label="$t('javaOps.deployMode')" required>
+            <el-form-item :label="$t('javaOps.deployMode')" prop="deployMode">
                 <el-radio-group v-model="form.deployMode">
                     <el-radio-button value="service">{{ $t('javaOps.modeService') }}</el-radio-button>
                     <el-radio-button value="traditional">{{ $t('javaOps.modeTraditional') }}</el-radio-button>
@@ -23,12 +23,20 @@
                 </div>
             </el-form-item>
 
-            <el-form-item :label="$t('javaOps.appType')" required>
+            <el-form-item :label="$t('javaOps.appType')" prop="appType">
                 <el-radio-group v-model="form.appType">
                     <el-radio value="jar">JAR</el-radio>
                     <el-radio value="war">WAR</el-radio>
                     <el-radio value="custom">{{ $t('javaOps.appTypeCustom') }}</el-radio>
                 </el-radio-group>
+                <el-alert
+                    v-if="form.appType === 'war'"
+                    :title="$t('javaOps.warDeployTip')"
+                    type="info"
+                    show-icon
+                    :closable="false"
+                    class="mt-2"
+                />
             </el-form-item>
 
             <el-form-item :label="$t('javaOps.jdkSelectMode')">
@@ -73,7 +81,7 @@
                 </div>
             </el-form-item>
 
-            <el-form-item :label="$t('javaOps.workDir')" :required="isEdit">
+            <el-form-item :label="$t('javaOps.workDir')" prop="workDir">
                 <el-input
                     v-model="form.workDir"
                     :disabled="isEdit"
@@ -87,7 +95,7 @@
                 </el-input>
             </el-form-item>
 
-            <el-form-item v-if="form.appType !== 'custom'" :label="$t('javaOps.packagePath')" required>
+            <el-form-item v-if="form.appType !== 'custom'" :label="$t('javaOps.packagePath')" prop="packagePath">
                 <el-input v-model="form.packagePath" placeholder="/opt/zhiops/java/app/releases/app.jar">
                     <template #append>
                         <el-button @click="pickPath('packagePath', false)">
@@ -110,7 +118,7 @@
                 </div>
             </el-form-item>
 
-            <el-form-item v-else :label="$t('javaOps.customCmd')" required>
+            <el-form-item v-else :label="$t('javaOps.customCmd')" prop="customCmd">
                 <el-input
                     v-model="form.customCmd"
                     type="textarea"
@@ -126,7 +134,7 @@
                     </el-form-item>
                 </el-col>
                 <el-col :xs="24" :sm="12">
-                    <el-form-item :label="$t('commons.table.port')">
+                    <el-form-item :label="$t('commons.table.port')" prop="port">
                         <el-input-number v-model="form.port" :min="0" :max="65535" class="w-full" />
                     </el-form-item>
                 </el-col>
@@ -135,10 +143,14 @@
             <el-form-item :label="$t('javaOps.jvmOpts')">
                 <el-input v-model="form.jvmOpts" placeholder="-Xms256m -Xmx512m -XX:+UseG1GC" />
                 <div class="mt-1.5 flex flex-wrap gap-1.5">
-                    <el-button size="small" @click="form.jvmOpts = '-Xms256m -Xmx512m'">512M</el-button>
-                    <el-button size="small" @click="form.jvmOpts = '-Xms512m -Xmx1024m -XX:+UseG1GC'">1G</el-button>
-                    <el-button size="small" @click="form.jvmOpts = '-Xms1g -Xmx2g -XX:+UseG1GC'">2G</el-button>
-                    <el-button size="small" @click="form.jvmOpts = '-Xms2g -Xmx4g -XX:+UseG1GC'">4G</el-button>
+                    <el-button size="small" @click="setJvmPreset('-Xms256m -Xmx512m')">512M</el-button>
+                    <el-button size="small" @click="setJvmPreset('-Xms512m -Xmx1024m -XX:+UseG1GC')">1G</el-button>
+                    <el-button size="small" @click="setJvmPreset('-Xms1g -Xmx2g -XX:+UseG1GC')">2G</el-button>
+                    <el-button size="small" @click="setJvmPreset('-Xms2g -Xmx4g -XX:+UseG1GC')">4G</el-button>
+                    <el-button size="small" plain @click="toggleJvmFlag('-Dfile.encoding=UTF-8')">UTF-8</el-button>
+                    <el-button size="small" plain @click="toggleJvmFlag('-XX:+HeapDumpOnOutOfMemoryError')">
+                        HeapDump
+                    </el-button>
                 </div>
             </el-form-item>
 
@@ -180,7 +192,11 @@
             </el-form-item>
 
             <el-form-item :label="$t('javaOps.healthCheckUrl')">
-                <el-input v-model="form.healthCheckURL" placeholder="http://127.0.0.1:8080/actuator/health" />
+                <el-input v-model="form.healthCheckURL" placeholder="http://127.0.0.1:8080/actuator/health">
+                    <template #append>
+                        <el-button @click="fillActuatorUrl">{{ $t('javaOps.fillActuator') }}</el-button>
+                    </template>
+                </el-input>
             </el-form-item>
 
             <el-form-item v-if="form.deployMode === 'service'" :label="$t('javaOps.serviceName')">
@@ -218,6 +234,7 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
+import type { FormInstance, FormRules } from 'element-plus';
 import { JavaOps } from '@/api/interface/java-ops';
 import { createJavaApp, listJavaEnvs, updateJavaApp, validateJavaEnv } from '@/api/modules/java-ops';
 import { uploadFileData } from '@/api/modules/files';
@@ -226,6 +243,7 @@ import { MsgSuccess } from '@/utils/message';
 import i18n from '@/lang';
 
 const emit = defineEmits(['close']);
+const formRef = ref<FormInstance>();
 const open = ref(false);
 const isEdit = ref(false);
 const editID = ref(0);
@@ -263,6 +281,53 @@ const form = reactive({
     maxBackups: 5,
     remark: '',
 });
+
+const rules: FormRules = {
+    name: [
+        { required: true, message: i18n.global.t('commons.rule.requiredInput'), trigger: 'blur' },
+        {
+            pattern: /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/,
+            message: i18n.global.t('javaOps.namePatternRule'),
+            trigger: 'blur',
+        },
+    ],
+    workDir: [
+        {
+            validator: (_rule, val, cb) => {
+                if (isEdit.value && !String(val || '').trim()) {
+                    cb(new Error(i18n.global.t('commons.rule.requiredInput')));
+                } else {
+                    cb();
+                }
+            },
+            trigger: 'blur',
+        },
+    ],
+    packagePath: [
+        {
+            validator: (_rule, val, cb) => {
+                if (form.appType !== 'custom' && !String(val || '').trim()) {
+                    cb(new Error(i18n.global.t('commons.rule.requiredInput')));
+                } else {
+                    cb();
+                }
+            },
+            trigger: 'blur',
+        },
+    ],
+    customCmd: [
+        {
+            validator: (_rule, val, cb) => {
+                if (form.appType === 'custom' && !String(val || '').trim()) {
+                    cb(new Error(i18n.global.t('commons.rule.requiredInput')));
+                } else {
+                    cb();
+                }
+            },
+            trigger: 'blur',
+        },
+    ],
+};
 
 const effectiveWorkDir = computed(() => form.workDir.trim() || `/opt/zhiops/java/${form.name.trim() || 'app'}`);
 
@@ -331,7 +396,31 @@ const acceptParams = async (row?: JavaOps.JavaAppInfo) => {
         jdkSelectMode.value = 'registered';
         startOrRestart.value = true;
     }
+    formRef.value?.clearValidate();
     open.value = true;
+};
+
+const setJvmPreset = (preset: string) => {
+    const extras = form.jvmOpts
+        .split(/\s+/)
+        .filter((tok) => tok === '-Dfile.encoding=UTF-8' || tok === '-XX:+HeapDumpOnOutOfMemoryError');
+    form.jvmOpts = [preset, ...extras].join(' ').trim();
+};
+
+const toggleJvmFlag = (flag: string) => {
+    const tokens = form.jvmOpts.split(/\s+/).filter(Boolean);
+    const idx = tokens.indexOf(flag);
+    if (idx >= 0) {
+        tokens.splice(idx, 1);
+    } else {
+        tokens.push(flag);
+    }
+    form.jvmOpts = tokens.join(' ');
+};
+
+const fillActuatorUrl = () => {
+    const p = form.port && form.port > 0 ? form.port : 8080;
+    form.healthCheckURL = `http://127.0.0.1:${p}/actuator/health`;
 };
 
 const doValidateJdk = async () => {
@@ -348,8 +437,20 @@ const doValidateJdk = async () => {
     }
 };
 
+const deriveAppNameFromFile = (filename: string) => {
+    const base = filename
+        .replace(/\.(jar|war)$/i, '')
+        .replace(/[^a-zA-Z0-9._-]+/g, '-')
+        .replace(/^[^a-zA-Z0-9]+|[-_.]+$/g, '')
+        .slice(0, 48);
+    return base || 'java-app';
+};
+
 const handlePackageUpload = async (uploadFile: any) => {
     if (!uploadFile?.raw) return;
+    if (!isEdit.value && !form.name.trim()) {
+        form.name = deriveAppNameFromFile(uploadFile.name || 'java-app');
+    }
     uploadingPkg.value = true;
     try {
         const uploadDir = `${effectiveWorkDir.value}/releases`;
@@ -378,6 +479,8 @@ const onChoosePath = (chosen: string) => {
 };
 
 const submit = async () => {
+    const valid = await formRef.value?.validate().catch(() => false);
+    if (!valid) return;
     submitting.value = true;
     try {
         const jdkID = jdkSelectMode.value === 'registered' ? form.jdkID || 0 : 0;

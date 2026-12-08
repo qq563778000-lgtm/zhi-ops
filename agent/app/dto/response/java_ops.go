@@ -120,9 +120,20 @@ type JavaAppScriptPreview struct {
 	ServicePath string `json:"servicePath"`
 	ServiceUnit string `json:"serviceUnit"`
 	EnvScript   string `json:"envScript"`
+	RunScript   string `json:"runScript"`
 	StartScript string `json:"startScript"`
 	StopScript  string `json:"stopScript"`
 	StatusInfo  string `json:"statusInfo"`
+}
+
+type JavaAppHealthCheckRes struct {
+	Healthy        bool   `json:"healthy"`
+	ProcessRunning bool   `json:"processRunning"`
+	PortListening  bool   `json:"portListening"`
+	Target         string `json:"target"`
+	StatusCode     int    `json:"statusCode"`
+	LatencyMs      int64  `json:"latencyMs"`
+	Message        string `json:"message"`
 }
 
 type JavaAppLogRes struct {

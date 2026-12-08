@@ -33,6 +33,10 @@
                                         >
                                             nginx -t: {{ overview.configTestOK ? 'OK' : 'WARN' }}
                                         </el-tag>
+                                        <el-tag v-if="overview.stubStatusRaw" type="primary" size="small" effect="plain">
+                                            {{ $t('hostNginx.activeConn') }}: {{ overview.activeConnections ?? 0 }} ·
+                                            {{ $t('hostNginx.totalReq') }}: {{ overview.requestsTotal ?? 0 }}
+                                        </el-tag>
                                     </template>
                                 </div>
 
@@ -68,6 +72,23 @@
                                             @click="doOperate(overview.autoStart ? 'disable' : 'enable')"
                                         >
                                             {{ overview.autoStart ? $t('hostNginx.disableAutoStart') : $t('hostNginx.enableAutoStart') }}
+                                        </el-button>
+                                        <el-button
+                                            v-if="!overview.stubStatusRaw"
+                                            size="small"
+                                            type="success"
+                                            plain
+                                            :loading="enablingStubStatus"
+                                            @click="handleEnableStubStatus"
+                                        >
+                                            {{ $t('hostNginx.enableStubStatus') }}
+                                        </el-button>
+                                        <el-button
+                                            v-if="overview.compiledArgs"
+                                            size="small"
+                                            @click="compiledArgsDialogOpen = true"
+                                        >
+                                            {{ $t('hostNginx.viewCompiledArgs') }}
                                         </el-button>
                                     </template>
                                     <el-button type="primary" plain size="small" @click="openInstallDialog">
@@ -124,6 +145,13 @@
                                 <span v-if="overview.listenPorts?.length">{{ overview.listenPorts.join(', ') }}</span>
                                 <span v-else>-</span>
                             </el-descriptions-item>
+                            <el-descriptions-item v-if="overview.stubStatusRaw" label="Stub Status" :span="3">
+                                <span class="font-mono text-xs">
+                                    {{ overview.statusURL }} · {{ $t('hostNginx.activeConn') }}:
+                                    {{ overview.activeConnections ?? 0 }} · {{ $t('hostNginx.totalReq') }}:
+                                    {{ overview.requestsTotal ?? 0 }}
+                                </span>
+                            </el-descriptions-item>
                         </el-descriptions>
 
                         <el-empty v-else :description="$t('hostNginx.notInstalledTip')">
@@ -141,9 +169,20 @@
                                 <el-button type="primary" @click="openCreateSite">
                                     {{ $t('hostNginx.createSite') }}
                                 </el-button>
-                                <el-button @click="loadSites">{{ $t('commons.button.refresh') }}</el-button>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <el-input
+                                        v-model="siteSearch"
+                                        clearable
+                                        class="w-64"
+                                        :placeholder="$t('hostNginx.siteSearchPlaceholder')"
+                                    />
+                                    <el-button @click="loadSites">{{ $t('commons.button.refresh') }}</el-button>
+                                </div>
                             </div>
-                            <el-table :data="sites" border stripe>
+                            <el-table :data="filteredSites" border stripe>
+                                <template #empty>
+                                    <el-empty :description="$t('commons.msg.noneData')" />
+                                </template>
                                 <el-table-column :label="$t('hostNginx.siteFileName')" prop="fileName" min-width="170" />
                                 <el-table-column :label="$t('hostNginx.serverName')" min-width="180" show-overflow-tooltip>
                                     <template #default="{ row }">
@@ -174,10 +213,16 @@
                                     </template>
                                 </el-table-column>
                                 <el-table-column :label="$t('commons.table.updatedAt')" prop="updatedAt" width="160" />
-                                <el-table-column :label="$t('commons.table.operate')" fixed="right" width="140">
+                                <el-table-column :label="$t('commons.table.operate')" fixed="right" width="220">
                                     <template #default="{ row }">
+                                        <el-button link type="primary" size="small" @click="openSitePreview(row)">
+                                            {{ $t('hostNginx.preview') }}
+                                        </el-button>
                                         <el-button link type="primary" size="small" @click="openEditSite(row)">
                                             {{ $t('commons.button.edit') }}
+                                        </el-button>
+                                        <el-button link type="primary" size="small" @click="openCloneSite(row)">
+                                            {{ $t('hostNginx.clone') }}
                                         </el-button>
                                         <el-button link type="danger" size="small" @click="handleDeleteSite(row)">
                                             {{ $t('commons.button.delete') }}
@@ -274,6 +319,9 @@
                                 <el-button @click="loadSnapshots">{{ $t('commons.button.refresh') }}</el-button>
                             </div>
                             <el-table :data="snapshots" border stripe>
+                                <template #empty>
+                                    <el-empty :description="$t('commons.msg.noneData')" />
+                                </template>
                                 <el-table-column :label="$t('hostNginx.snapshotId')" prop="snapshotID" width="180" />
                                 <el-table-column :label="$t('commons.table.createdAt')" prop="createdAt" width="170" />
                                 <el-table-column :label="$t('hostNginx.fileCount')" prop="fileCount" width="100" />
@@ -320,11 +368,18 @@
                                         class="w-44"
                                         :placeholder="$t('hostNginx.logFilterPlaceholder')"
                                         @keyup.enter="loadLogs"
+                                        @clear="loadLogs"
                                     />
                                 </div>
-                                <el-button size="small" :loading="loadingLogs" @click="loadLogs">
-                                    {{ $t('commons.button.refresh') }}
-                                </el-button>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <el-button size="small" @click="copyNginxLog">{{ $t('commons.button.copy') }}</el-button>
+                                    <el-button size="small" @click="downloadNginxLog">
+                                        {{ $t('commons.button.download') }}
+                                    </el-button>
+                                    <el-button size="small" :loading="loadingLogs" @click="loadLogs">
+                                        {{ $t('commons.button.refresh') }}
+                                    </el-button>
+                                </div>
                             </div>
                             <div v-if="logPath" class="mb-2 text-xs text-gray-400">{{ logPath }}</div>
                             <pre
@@ -350,7 +405,13 @@
 
                 <template v-if="installForm.method === 'adopt'">
                     <el-form-item :label="$t('hostNginx.binaryPath')" required>
-                        <el-input v-model="installForm.binaryPath" placeholder="/usr/local/nginx/sbin/nginx" />
+                        <el-input v-model="installForm.binaryPath" placeholder="/usr/local/nginx/sbin/nginx">
+                            <template #append>
+                                <el-button @click="pickPath('install', 'binaryPath', false)">
+                                    <el-icon><FolderOpened /></el-icon>
+                                </el-button>
+                            </template>
+                        </el-input>
                         <div v-if="overview.detectedCandidates?.length" class="mt-1 flex flex-wrap gap-1">
                             <el-tag
                                 v-for="c in overview.detectedCandidates"
@@ -364,13 +425,31 @@
                         </div>
                     </el-form-item>
                     <el-form-item :label="$t('hostNginx.confPath')">
-                        <el-input v-model="installForm.confPath" placeholder="/usr/local/nginx/conf/nginx.conf" />
+                        <el-input v-model="installForm.confPath" placeholder="/usr/local/nginx/conf/nginx.conf">
+                            <template #append>
+                                <el-button @click="pickPath('install', 'confPath', false)">
+                                    <el-icon><FolderOpened /></el-icon>
+                                </el-button>
+                            </template>
+                        </el-input>
                     </el-form-item>
                     <el-form-item :label="$t('hostNginx.confDDir')">
-                        <el-input v-model="installForm.confDDir" placeholder="/usr/local/nginx/conf/conf.d" />
+                        <el-input v-model="installForm.confDDir" placeholder="/usr/local/nginx/conf/conf.d">
+                            <template #append>
+                                <el-button @click="pickPath('install', 'confDDir', true)">
+                                    <el-icon><FolderOpened /></el-icon>
+                                </el-button>
+                            </template>
+                        </el-input>
                     </el-form-item>
                     <el-form-item :label="$t('hostNginx.logDir')">
-                        <el-input v-model="installForm.logDir" placeholder="/usr/local/nginx/logs" />
+                        <el-input v-model="installForm.logDir" placeholder="/usr/local/nginx/logs">
+                            <template #append>
+                                <el-button @click="pickPath('install', 'logDir', true)">
+                                    <el-icon><FolderOpened /></el-icon>
+                                </el-button>
+                            </template>
+                        </el-input>
                     </el-form-item>
                     <el-form-item :label="$t('hostNginx.serviceName')">
                         <el-input v-model="installForm.serviceName" placeholder="nginx" />
@@ -396,16 +475,40 @@
         <el-dialog v-model="profileDialogOpen" :title="$t('hostNginx.pathProfile')" width="600px">
             <el-form :model="profileForm" label-width="140px">
                 <el-form-item :label="$t('hostNginx.binaryPath')">
-                    <el-input v-model="profileForm.binaryPath" placeholder="/usr/sbin/nginx" />
+                    <el-input v-model="profileForm.binaryPath" placeholder="/usr/sbin/nginx">
+                        <template #append>
+                            <el-button @click="pickPath('profile', 'binaryPath', false)">
+                                <el-icon><FolderOpened /></el-icon>
+                            </el-button>
+                        </template>
+                    </el-input>
                 </el-form-item>
                 <el-form-item :label="$t('hostNginx.confPath')">
-                    <el-input v-model="profileForm.confPath" placeholder="/etc/nginx/nginx.conf" />
+                    <el-input v-model="profileForm.confPath" placeholder="/etc/nginx/nginx.conf">
+                        <template #append>
+                            <el-button @click="pickPath('profile', 'confPath', false)">
+                                <el-icon><FolderOpened /></el-icon>
+                            </el-button>
+                        </template>
+                    </el-input>
                 </el-form-item>
                 <el-form-item :label="$t('hostNginx.confDDir')">
-                    <el-input v-model="profileForm.confDDir" placeholder="/etc/nginx/conf.d" />
+                    <el-input v-model="profileForm.confDDir" placeholder="/etc/nginx/conf.d">
+                        <template #append>
+                            <el-button @click="pickPath('profile', 'confDDir', true)">
+                                <el-icon><FolderOpened /></el-icon>
+                            </el-button>
+                        </template>
+                    </el-input>
                 </el-form-item>
                 <el-form-item :label="$t('hostNginx.logDir')">
-                    <el-input v-model="profileForm.logDir" placeholder="/var/log/nginx" />
+                    <el-input v-model="profileForm.logDir" placeholder="/var/log/nginx">
+                        <template #append>
+                            <el-button @click="pickPath('profile', 'logDir', true)">
+                                <el-icon><FolderOpened /></el-icon>
+                            </el-button>
+                        </template>
+                    </el-input>
                 </el-form-item>
                 <el-form-item :label="$t('hostNginx.serviceName')">
                     <el-input v-model="profileForm.serviceName" placeholder="nginx" />
@@ -414,7 +517,7 @@
                     <el-input v-model="profileForm.pidPath" placeholder="/run/nginx.pid" />
                 </el-form-item>
                 <el-form-item label="Stub Status URL">
-                    <el-input v-model="profileForm.statusURL" placeholder="http://127.0.0.1/nginx_status" />
+                    <el-input v-model="profileForm.statusURL" placeholder="http://127.0.0.1:18080/nginx_status" />
                 </el-form-item>
             </el-form>
             <template #footer>
@@ -425,18 +528,47 @@
             </template>
         </el-dialog>
 
+        <!-- Compiled Args Dialog -->
+        <el-dialog v-model="compiledArgsDialogOpen" :title="$t('hostNginx.viewCompiledArgs')" width="680px">
+            <pre class="max-h-[55vh] overflow-auto rounded bg-slate-950 p-3 font-mono text-xs text-slate-200 whitespace-pre-wrap break-all">{{ overview.compiledArgs }}</pre>
+            <template #footer>
+                <el-button @click="copyText(overview.compiledArgs || '')">{{ $t('commons.button.copy') }}</el-button>
+                <el-button type="primary" @click="compiledArgsDialogOpen = false">
+                    {{ $t('commons.button.confirm') }}
+                </el-button>
+            </template>
+        </el-dialog>
+
+        <!-- Site Raw Preview Dialog -->
+        <el-dialog
+            v-model="sitePreviewDialogOpen"
+            :title="`${$t('hostNginx.preview')} - ${previewSiteItem?.fileName || ''}`"
+            width="760px"
+        >
+            <CodemirrorPro :model-value="previewSiteItem?.content || ''" mode="nginx" :height="460" :readonly="true" />
+            <template #footer>
+                <el-button @click="copyText(previewSiteItem?.content || '')">{{ $t('commons.button.copy') }}</el-button>
+                <el-button type="primary" @click="sitePreviewDialogOpen = false">
+                    {{ $t('commons.button.confirm') }}
+                </el-button>
+            </template>
+        </el-dialog>
+
+        <FileList ref="fileListRef" @choose="onChoosePath" />
         <SiteDrawer ref="siteDrawerRef" @close="loadSitesAndOverview" />
         <TaskLog ref="taskLogRef" width="70%" @close="loadAll" />
     </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { HostNginx } from '@/api/interface/host-nginx';
 import {
     createHostNginxSnapshot,
     deleteHostNginxSite,
     deleteHostNginxSnapshot,
+    enableHostNginxStubStatus,
     getHostNginxMainConfig,
     getHostNginxOverview,
     getHostNginxPerfConfig,
@@ -452,13 +584,17 @@ import {
     toggleHostNginxSite,
 } from '@/api/modules/host-nginx';
 import CodemirrorPro from '@/components/codemirror-pro/index.vue';
+import FileList from '@/components/file-list/index.vue';
 import TaskLog from '@/components/log/task/index.vue';
 import SiteDrawer from './site-drawer.vue';
+import { copyText } from '@/utils/clipboard';
 import { MsgError, MsgSuccess } from '@/utils/message';
 import { ElMessageBox } from 'element-plus';
 import i18n from '@/lang';
 import { newUUID } from '@/utils/id';
 
+const route = useRoute();
+const router = useRouter();
 const loading = ref(false);
 const activeTab = ref('sites');
 const overview = ref<HostNginx.Overview>({
@@ -484,9 +620,32 @@ const overview = ref<HostNginx.Overview>({
     detectedCandidates: [],
 });
 
+const enablingStubStatus = ref(false);
+const compiledArgsDialogOpen = ref(false);
+
 const sites = ref<HostNginx.SiteItem[]>([]);
+const siteSearch = ref('');
+const filteredSites = computed(() => {
+    const q = siteSearch.value.trim().toLowerCase();
+    if (!q) return sites.value;
+    return sites.value.filter(
+        (s) =>
+            s.fileName.toLowerCase().includes(q) ||
+            (s.serverNames || []).some((d) => d.toLowerCase().includes(q)) ||
+            (s.proxyPass || []).some((p) => p.toLowerCase().includes(q)) ||
+            (s.root || '').toLowerCase().includes(q),
+    );
+});
+
+const sitePreviewDialogOpen = ref(false);
+const previewSiteItem = ref<HostNginx.SiteItem | null>(null);
+
 const siteDrawerRef = ref();
 const taskLogRef = ref();
+const fileListRef = ref();
+const pickContext = ref<{ scope: 'install' | 'profile'; field: 'binaryPath' | 'confPath' | 'confDDir' | 'logDir' } | null>(
+    null,
+);
 
 const perfForm = reactive<HostNginx.PerfConfig>({
     workerProcesses: 'auto',
@@ -597,6 +756,22 @@ const loadLogs = async () => {
     }
 };
 
+const copyNginxLog = () => {
+    if (!logContent.value) return;
+    copyText(logContent.value);
+};
+
+const downloadNginxLog = () => {
+    const content = logContent.value || '';
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nginx-${logReq.type}.log`;
+    a.click();
+    URL.revokeObjectURL(url);
+};
+
 const onTabChange = (tab: string | number) => {
     if (tab === 'sites') loadSites();
     else if (tab === 'perf') loadPerf();
@@ -624,8 +799,27 @@ const doOperate = async (op: 'start' | 'stop' | 'restart' | 'reload' | 'test' | 
     }
 };
 
+const handleEnableStubStatus = async () => {
+    enablingStubStatus.value = true;
+    try {
+        const res = await enableHostNginxStubStatus();
+        if (res.data) {
+            overview.value = res.data;
+        }
+        MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
+        await loadSites();
+    } finally {
+        enablingStubStatus.value = false;
+    }
+};
+
 const openCreateSite = () => siteDrawerRef.value.acceptParams();
 const openEditSite = (row: HostNginx.SiteItem) => siteDrawerRef.value.acceptParams(row);
+const openCloneSite = (row: HostNginx.SiteItem) => siteDrawerRef.value.acceptParams(row, { clone: true });
+const openSitePreview = (row: HostNginx.SiteItem) => {
+    previewSiteItem.value = row;
+    sitePreviewDialogOpen.value = true;
+};
 
 const handleToggleSite = async (row: HostNginx.SiteItem, val: boolean) => {
     await toggleHostNginxSite(row.fileName, val);
@@ -748,7 +942,35 @@ const submitProfile = async () => {
     }
 };
 
-onMounted(() => {
-    loadAll();
+const pickPath = (
+    scope: 'install' | 'profile',
+    field: 'binaryPath' | 'confPath' | 'confDDir' | 'logDir',
+    dir: boolean,
+) => {
+    pickContext.value = { scope, field };
+    fileListRef.value.acceptParams({ path: '/', dir });
+};
+
+const onChoosePath = (chosen: string) => {
+    if (!chosen || !pickContext.value) return;
+    const { scope, field } = pickContext.value;
+    if (scope === 'install') {
+        installForm[field] = chosen;
+    } else {
+        profileForm[field] = chosen;
+    }
+};
+
+onMounted(async () => {
+    await loadAll();
+    const bindRaw = route.query.bindJavaApp;
+    const javaAppID = Number(Array.isArray(bindRaw) ? bindRaw[0] : bindRaw);
+    if (overview.value.installed && Number.isFinite(javaAppID) && javaAppID > 0) {
+        activeTab.value = 'sites';
+        siteDrawerRef.value.acceptParams(undefined, { javaAppID });
+        const nextQuery = { ...route.query };
+        delete nextQuery.bindJavaApp;
+        router.replace({ query: nextQuery });
+    }
 });
 </script>

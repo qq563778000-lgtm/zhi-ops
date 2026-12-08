@@ -237,9 +237,20 @@ export namespace JavaOps {
         servicePath: string;
         serviceUnit: string;
         envScript: string;
+        runScript: string;
         startScript: string;
         stopScript: string;
         statusInfo: string;
+    }
+
+    export interface JavaAppHealthCheckRes {
+        healthy: boolean;
+        processRunning: boolean;
+        portListening: boolean;
+        target: string;
+        statusCode: number;
+        latencyMs: number;
+        message: string;
     }
 
     export interface JavaAppLogRes {

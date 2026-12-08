@@ -38,6 +38,8 @@ type IJavaAppService interface {
 	Update(req request.JavaAppUpdate) (*response.JavaAppInfo, error)
 	Delete(req request.JavaAppDeleteReq) error
 	Operate(req request.JavaAppOperateReq) error
+	BatchOperate(req request.JavaAppBatchOperateReq) error
+	HealthCheck(id uint) (*response.JavaAppHealthCheckRes, error)
 	SwitchMode(req request.JavaAppSwitchModeReq) error
 	Upgrade(req request.JavaAppUpgradeReq) error
 	ListBackups(id uint) ([]response.JavaAppBackupInfo, error)
@@ -383,6 +385,70 @@ func (s *JavaAppService) Operate(req request.JavaAppOperateReq) error {
 	return javaAppRepo.Save(ctx, app)
 }
 
+func (s *JavaAppService) BatchOperate(req request.JavaAppBatchOperateReq) error {
+	var errs []string
+	for _, id := range req.IDs {
+		if err := s.Operate(request.JavaAppOperateReq{ID: id, Operate: req.Operate}); err != nil {
+			errs = append(errs, fmt.Sprintf("id=%d: %v", id, err))
+		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("batch %s partially failed: %s", req.Operate, strings.Join(errs, "; "))
+	}
+	return nil
+}
+
+func (s *JavaAppService) HealthCheck(id uint) (*response.JavaAppHealthCheckRes, error) {
+	app, err := javaAppRepo.GetFirst(repo.WithByID(id))
+	if err != nil {
+		return nil, fmt.Errorf("Java application not found")
+	}
+	_, running := detectJavaAppProcess(app)
+	portListening := app.Port > 0 && isLocalPortOpen(app.Port)
+	res := &response.JavaAppHealthCheckRes{
+		ProcessRunning: running,
+		PortListening:  portListening,
+	}
+	if !running {
+		res.Message = "process is not running"
+		return res, nil
+	}
+	if strings.TrimSpace(app.HealthCheckURL) != "" {
+		res.Target = strings.TrimSpace(app.HealthCheckURL)
+		start := time.Now()
+		client := &http.Client{Timeout: 4 * time.Second}
+		resp, reqErr := client.Get(res.Target)
+		res.LatencyMs = time.Since(start).Milliseconds()
+		if reqErr != nil {
+			res.Message = reqErr.Error()
+			return res, nil
+		}
+		defer resp.Body.Close()
+		res.StatusCode = resp.StatusCode
+		res.Healthy = resp.StatusCode >= 200 && resp.StatusCode < 400
+		if res.Healthy {
+			res.Message = fmt.Sprintf("HTTP %d (%dms)", resp.StatusCode, res.LatencyMs)
+		} else {
+			res.Message = fmt.Sprintf("HTTP %d unhealthy", resp.StatusCode)
+		}
+		return res, nil
+	}
+	if app.Port > 0 {
+		res.Target = fmt.Sprintf("127.0.0.1:%d", app.Port)
+		res.Healthy = portListening
+		if portListening {
+			res.Message = fmt.Sprintf("TCP port %d listening", app.Port)
+		} else {
+			res.Message = fmt.Sprintf("TCP port %d is not listening", app.Port)
+		}
+		return res, nil
+	}
+	res.Target = "process"
+	res.Healthy = running
+	res.Message = "process is running"
+	return res, nil
+}
+
 func (s *JavaAppService) SwitchMode(req request.JavaAppSwitchModeReq) error {
 	app, err := javaAppRepo.GetFirst(repo.WithByID(req.ID))
 	if err != nil {
@@ -623,7 +689,7 @@ func (s *JavaAppService) Logs(req request.JavaAppLogReq) (*response.JavaAppLogRe
 		return &response.JavaAppLogRes{
 			Source:  "journal",
 			Path:    app.ServiceName,
-			Content: string(out),
+			Content: filterLogLines(string(out), req.Filter),
 		}, nil
 	}
 	content, err := tailFileLines(app.LogPath, lines)
@@ -636,8 +702,23 @@ func (s *JavaAppService) Logs(req request.JavaAppLogReq) (*response.JavaAppLogRe
 	return &response.JavaAppLogRes{
 		Source:  "file",
 		Path:    app.LogPath,
-		Content: content,
+		Content: filterLogLines(content, req.Filter),
 	}, nil
+}
+
+func filterLogLines(content, filter string) string {
+	f := strings.TrimSpace(filter)
+	if f == "" || content == "" {
+		return content
+	}
+	low := strings.ToLower(f)
+	var matched []string
+	for _, line := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
+		if strings.Contains(strings.ToLower(line), low) {
+			matched = append(matched, line)
+		}
+	}
+	return strings.Join(matched, "\n")
 }
 
 func (s *JavaAppService) Preview(id uint) (*response.JavaAppScriptPreview, error) {
@@ -645,9 +726,14 @@ func (s *JavaAppService) Preview(id uint) (*response.JavaAppScriptPreview, error
 	if err != nil {
 		return nil, fmt.Errorf("Java application not found")
 	}
-	javaHome, _, jdkEnvVars, err := resolveAppJavaBinary(app.JdkID, app.CustomJavaHome)
+	javaHome, javaBin, jdkEnvVars, err := resolveAppJavaBinary(app.JdkID, app.CustomJavaHome)
 	if err != nil {
 		javaHome = app.CustomJavaHome
+		if javaHome != "" {
+			javaBin = filepath.Join(javaHome, "bin", "java")
+		} else {
+			javaBin = "java"
+		}
 	}
 	servicePath := filepath.Join("/etc/systemd/system", app.ServiceName)
 	statusInfo := ""
@@ -662,6 +748,7 @@ func (s *JavaAppService) Preview(id uint) (*response.JavaAppScriptPreview, error
 		ServicePath: servicePath,
 		ServiceUnit: renderJavaSystemdUnit(app),
 		EnvScript:   renderJavaAppEnvScript(app, javaHome, jdkEnvVars),
+		RunScript:   renderJavaRunScript(app, javaBin),
 		StartScript: renderJavaTraditionalStartScript(app),
 		StopScript:  renderJavaTraditionalStopScript(app),
 		StatusInfo:  statusInfo,

@@ -48,6 +48,16 @@
                 <path d="M3.8 12h16.4" />
                 <path d="M12 3.5c2.4 2.5 3.6 5.4 3.6 8.5s-1.2 6-3.6 8.5c-2.4-2.5-3.6-5.4-3.6-8.5S9.6 6 12 3.5Z" />
             </template>
+            <template v-else-if="iconKey === 'java'">
+                <path d="M5.5 11.5h10v3.8a4.2 4.2 0 0 1-4.2 4.2H9.7a4.2 4.2 0 0 1-4.2-4.2v-3.8Z" />
+                <path d="M15.5 12.2h1.7a2.1 2.1 0 0 1 0 4.2h-1.7" />
+                <path d="M8.5 7.5c0-1.2 1.2-1.8 1.2-3M12 7.5c0-1.2 1.2-1.8 1.2-3" />
+                <path d="M5 20.5h11.5" />
+            </template>
+            <template v-else-if="iconKey === 'nginx'">
+                <path d="M12 3.2 19.5 7.5v9L12 20.8 4.5 16.5v-9L12 3.2Z" />
+                <path d="M9 15.5v-7l6 7v-7" />
+            </template>
             <template v-else-if="iconKey === 'databases'">
                 <ellipse cx="12" cy="6.2" rx="7.2" ry="2.7" />
                 <path d="M4.8 6.2v5.8c0 1.5 3.2 2.7 7.2 2.7s7.2-1.2 7.2-2.7V6.2" />
@@ -360,6 +370,12 @@ const customStyle = computed(() => {
 }
 .theme-websites {
     background: linear-gradient(145deg, #06b6d4 0%, #0e7490 100%);
+}
+.theme-java {
+    background: linear-gradient(145deg, #f97316 0%, #c2410c 100%);
+}
+.theme-nginx {
+    background: linear-gradient(145deg, #10b981 0%, #047857 100%);
 }
 .theme-databases {
     background: linear-gradient(145deg, #8b5cf6 0%, #6d28d9 100%);

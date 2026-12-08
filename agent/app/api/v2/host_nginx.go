@@ -104,6 +104,28 @@ func (b *BaseApi) ListHostNginxSites(c *gin.Context) {
 	helper.SuccessWithData(c, items)
 }
 
+func (b *BaseApi) PreviewHostNginxSite(c *gin.Context) {
+	var req request.HostNginxSiteSaveReq
+	if err := helper.CheckBindAndValidate(&req, c); err != nil {
+		return
+	}
+	content, err := hostNginxService.PreviewSite(req)
+	if err != nil {
+		helper.InternalServer(c, err)
+		return
+	}
+	helper.SuccessWithData(c, content)
+}
+
+func (b *BaseApi) EnableHostNginxStubStatus(c *gin.Context) {
+	res, err := hostNginxService.EnableStubStatus()
+	if err != nil {
+		helper.InternalServer(c, err)
+		return
+	}
+	helper.SuccessWithData(c, res)
+}
+
 func (b *BaseApi) SaveHostNginxSite(c *gin.Context) {
 	var req request.HostNginxSiteSaveReq
 	if err := helper.CheckBindAndValidate(&req, c); err != nil {

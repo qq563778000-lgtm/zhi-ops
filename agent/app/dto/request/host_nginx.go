@@ -61,6 +61,7 @@ type HostNginxSiteSaveReq struct {
 	SSLPort           int                       `json:"sslPort"`
 	SSLCertPath       string                    `json:"sslCertPath"`
 	SSLKeyPath        string                    `json:"sslKeyPath"`
+	WebsiteSSLID      uint                      `json:"websiteSSLID"`
 	ForceHTTPS        bool                      `json:"forceHTTPS"`
 	ProxyTarget       string                    `json:"proxyTarget"`
 	JavaAppID         uint                      `json:"javaAppID"`
