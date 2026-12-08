@@ -187,29 +187,29 @@ onMounted(async () => {
     justify-content: center;
     padding: 24px;
     background:
-        radial-gradient(circle at top, rgba(0, 94, 235, 0.14), transparent 32%),
-        linear-gradient(160deg, #f5f8ff 0%, #eef4ff 42%, #ffffff 100%);
+        radial-gradient(circle at top, rgba(13, 148, 136, 0.14), transparent 36%),
+        linear-gradient(160deg, #f4f7f9 0%, #eaf3f3 42%, #ffffff 100%);
 }
 
 .share-card {
     width: min(100%, 460px);
     padding: 32px;
-    border-radius: 24px;
-    background: rgba(255, 255, 255, 0.92);
-    border: 1px solid rgba(0, 94, 235, 0.12);
-    box-shadow: 0 20px 60px rgba(15, 44, 92, 0.12);
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid rgba(13, 148, 136, 0.16);
+    box-shadow: 0 20px 60px rgba(15, 23, 42, 0.1);
 
     h1 {
         margin: 14px 0 10px;
         font-size: 28px;
         line-height: 1.2;
-        color: #16325c;
+        color: #0f172a;
     }
 }
 
 .share-description {
     margin: 0 0 20px;
-    color: #5f6f8a;
+    color: #475569;
     line-height: 1.6;
 }
 
@@ -218,9 +218,9 @@ onMounted(async () => {
     gap: 12px;
     margin: 0 0 20px;
     padding: 14px 16px;
-    border-radius: 14px;
-    background: #f7f9fd;
-    border: 1px solid rgba(0, 94, 235, 0.1);
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid rgba(15, 23, 42, 0.08);
 }
 
 .meta-item {

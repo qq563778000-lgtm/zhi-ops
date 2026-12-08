@@ -37,6 +37,14 @@ router.beforeEach(async (to) => {
     }
     if (!isLogin.value && !noLoginWhiteList.includes(String(to.name))) {
         NProgress.done();
+        if (
+            typeof window !== 'undefined' &&
+            window.self !== window.top &&
+            window.sessionStorage.getItem('zhi_os_embedded_window') === '1'
+        ) {
+            window.parent.postMessage({ type: 'zhi-os:auth-expired', reason: 'entrance' }, window.location.origin);
+            return false;
+        }
         return entrance.value
             ? {
                   name: 'entrance',
@@ -96,6 +104,25 @@ router.afterEach((to, _from, failure) => {
     if (failure) {
         NProgress.done();
         return;
+    }
+    if (
+        typeof window !== 'undefined' &&
+        window.self !== window.top &&
+        (to.query?.osWindow === '1' || window.sessionStorage.getItem('zhi_os_embedded_window') === '1')
+    ) {
+        try {
+            window.sessionStorage.setItem('zhi_os_embedded_window', '1');
+            window.parent.postMessage(
+                {
+                    type: 'zhi-os:route-change',
+                    path: to.fullPath,
+                    titleKey: typeof to.meta?.title === 'string' ? to.meta.title : '',
+                    parentKey: typeof to.meta?.parent === 'string' ? to.meta.parent : '',
+                    detailKey: typeof to.meta?.detail === 'string' ? to.meta.detail : '',
+                },
+                window.location.origin,
+            );
+        } catch {}
     }
     if (to.meta.activeMenu && !to.meta.ignoreTab) {
         let notMathParam = true;

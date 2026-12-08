@@ -17,7 +17,7 @@ const GlobalStore = defineStore('GlobalState', {
         device: DeviceType.Desktop,
         themeConfig: {
             panelName: '',
-            primary: '#005eeb',
+            primary: '#0d9488',
             theme: 'auto',
             footer: true,
             themeColor: '',
@@ -31,6 +31,7 @@ const GlobalStore = defineStore('GlobalState', {
             loginBtnLinkColor: '',
         },
         // ui
+        uiMode: 'desktop',
         isFullScreen: false,
         openMenuTabs: false,
         menuAccordion: false,
@@ -168,6 +169,9 @@ const GlobalStore = defineStore('GlobalState', {
         },
         toggleDevice(value: DeviceType) {
             this.device = value;
+        },
+        setUiMode(mode: 'desktop' | 'classic') {
+            this.uiMode = mode;
         },
         getMasterAlias() {
             return this.masterAlias || i18n.global.t('xpack.node.master');

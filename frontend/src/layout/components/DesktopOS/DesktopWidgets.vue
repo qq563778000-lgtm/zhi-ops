@@ -1,0 +1,638 @@
+<template>
+    <aside class="os-widgets" aria-label="System Widgets">
+        <!-- 1. Host Overview Widget -->
+        <section class="os-widget-card">
+            <div class="os-widget-head">
+                <div class="os-widget-title-wrap">
+                    <span class="os-live-dot" />
+                    <span class="os-widget-title">{{ baseInfo?.hostname || $t('home.systemInfo') }}</span>
+                </div>
+                <button
+                    type="button"
+                    class="os-widget-icon-btn"
+                    :title="$t('home.tooltipSensitiveInfo')"
+                    @click="hideSensitive = !hideSensitive"
+                >
+                    <el-icon>
+                        <Hide v-if="hideSensitive" />
+                        <View v-else />
+                    </el-icon>
+                </button>
+            </div>
+            <div class="os-host-meta">
+                <div class="os-meta-row">
+                    <span>{{ $t('home.platformVersion') }}</span>
+                    <strong>{{ baseInfo?.prettyDistro || baseInfo?.platform || '-' }}</strong>
+                </div>
+                <div class="os-meta-row">
+                    <span>{{ $t('home.ip') }}</span>
+                    <strong class="font-mono-num">
+                        {{ hideSensitive ? '•••.•••.•••.•••' : baseInfo?.ipV4Addr || '-' }}
+                    </strong>
+                </div>
+                <div class="os-meta-row">
+                    <span>{{ $t('home.runningTime') }}</span>
+                    <strong class="font-mono-num">{{ uptimeText }}</strong>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. Compute & Memory Gauges -->
+        <section class="os-widget-card is-clickable" @click="emit('openPath', '/hosts/monitor/monitor')">
+            <div class="os-widget-head">
+                <span class="os-widget-title">{{ $t('commons.table.status') }}</span>
+                <span class="os-widget-badge font-mono-num">
+                    {{ $t('home.load') }} {{ formatNum(currentInfo?.load1) }}
+                </span>
+            </div>
+
+            <div class="os-gauges">
+                <div class="os-gauge">
+                    <svg viewBox="0 0 80 80" class="os-gauge-svg">
+                        <circle cx="40" cy="40" r="32" class="os-gauge-track" />
+                        <circle
+                            cx="40"
+                            cy="40"
+                            r="32"
+                            class="os-gauge-fill is-cpu"
+                            :stroke-dasharray="CIRCUMFERENCE"
+                            :stroke-dashoffset="dashOffset(cpuPercent)"
+                        />
+                    </svg>
+                    <div class="os-gauge-center">
+                        <strong class="font-mono-num">{{ Math.round(cpuPercent) }}%</strong>
+                        <span>CPU</span>
+                    </div>
+                    <div class="os-gauge-sub font-mono-num">
+                        {{ baseInfo?.cpuLogicalCores || currentInfo?.cpuTotal || 0 }} {{ $t('commons.units.core', 2) }}
+                    </div>
+                </div>
+
+                <div class="os-gauge">
+                    <svg viewBox="0 0 80 80" class="os-gauge-svg">
+                        <circle cx="40" cy="40" r="32" class="os-gauge-track" />
+                        <circle
+                            cx="40"
+                            cy="40"
+                            r="32"
+                            class="os-gauge-fill is-mem"
+                            :stroke-dasharray="CIRCUMFERENCE"
+                            :stroke-dashoffset="dashOffset(memPercent)"
+                        />
+                    </svg>
+                    <div class="os-gauge-center">
+                        <strong class="font-mono-num">{{ Math.round(memPercent) }}%</strong>
+                        <span>RAM</span>
+                    </div>
+                    <div class="os-gauge-sub font-mono-num">
+                        {{ computeSize(currentInfo?.memoryUsed || 0) }} /
+                        {{ computeSize(currentInfo?.memoryTotal || 0) }}
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="(currentInfo?.swapMemoryTotal || 0) > 0" class="os-swap-bar">
+                <div class="os-bar-label">
+                    <span>Swap</span>
+                    <span class="font-mono-num">
+                        {{ computeSize(currentInfo?.swapMemoryUsed || 0) }} /
+                        {{ computeSize(currentInfo?.swapMemoryTotal || 0) }}
+                    </span>
+                </div>
+                <div class="os-progress-track">
+                    <div
+                        class="os-progress-fill is-amber"
+                        :style="{ width: `${clampPct(currentInfo?.swapMemoryUsedPercent)}%` }"
+                    />
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. Storage Pools Widget (fnOS style) -->
+        <section v-if="disks.length > 0" class="os-widget-card is-clickable" @click="emit('openPath', '/hosts/disk')">
+            <div class="os-widget-head">
+                <span class="os-widget-title">{{ $t('menu.disk') }}</span>
+                <span class="os-widget-badge font-mono-num">{{ disks.length }}</span>
+            </div>
+            <div class="os-disk-list">
+                <div v-for="disk in disks" :key="disk.path" class="os-disk-item">
+                    <div class="os-bar-label">
+                        <span class="os-disk-path font-mono-num" :title="disk.path">{{ disk.path }}</span>
+                        <span class="font-mono-num">{{ Math.round(disk.usedPercent) }}%</span>
+                    </div>
+                    <div class="os-progress-track">
+                        <div
+                            class="os-progress-fill"
+                            :class="disk.usedPercent > 85 ? 'is-danger' : 'is-teal'"
+                            :style="{ width: `${clampPct(disk.usedPercent)}%` }"
+                        />
+                    </div>
+                    <div class="os-disk-sub font-mono-num">
+                        {{ computeSize(disk.used) }} / {{ computeSize(disk.total) }}
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. Network & Quick Services -->
+        <section class="os-widget-card">
+            <div class="os-widget-head">
+                <span class="os-widget-title">{{ $t('home.network') }}</span>
+                <span class="os-widget-badge font-mono-num">{{ currentInfo?.procs || 0 }} PIDs</span>
+            </div>
+            <div class="os-net-grid font-mono-num">
+                <div class="os-net-box">
+                    <span class="os-net-dir is-up">↑ {{ $t('monitor.up') }}</span>
+                    <strong>{{ computeSizeFromKBs(netUpKB) }}</strong>
+                    <small>{{ computeSize(currentInfo?.netBytesSent || 0) }}</small>
+                </div>
+                <div class="os-net-box">
+                    <span class="os-net-dir is-down">↓ {{ $t('monitor.down') }}</span>
+                    <strong>{{ computeSizeFromKBs(netDownKB) }}</strong>
+                    <small>{{ computeSize(currentInfo?.netBytesRecv || 0) }}</small>
+                </div>
+            </div>
+
+            <div v-if="quickItems.length > 0" class="os-quick-grid">
+                <button
+                    v-for="item in quickItems"
+                    :key="item.name"
+                    type="button"
+                    class="os-quick-chip"
+                    @click="emit('openPath', resolveQuickRoute(item))"
+                >
+                    <span class="os-quick-label">{{ $t(item.title, 2) }}</span>
+                    <strong class="font-mono-num">{{ item.detail }}</strong>
+                </button>
+            </div>
+        </section>
+    </aside>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Hide, View } from '@element-plus/icons-vue';
+import { loadBaseInfo, loadCurrentInfo } from '@/api/modules/dashboard';
+import type { Dashboard } from '@/api/interface/dashboard';
+import { DesktopStore } from '@/store/modules/desktop';
+import { computeSize, computeSizeFromKBs } from '@/utils/size';
+import { formatUptime } from '@/utils/date';
+import { useGlobalStore } from '@/composables/useGlobalStore';
+
+const CIRCUMFERENCE = 2 * Math.PI * 32;
+
+const emit = defineEmits<{
+    (e: 'telemetry', payload: { cpu: number; mem: number }): void;
+    (e: 'openPath', path: string): void;
+}>();
+
+const desktopStore = DesktopStore();
+const { currentNode } = useGlobalStore();
+
+const baseInfo = ref<Dashboard.BaseInfo | null>(null);
+const currentInfo = ref<Dashboard.CurrentInfo | null>(null);
+const hideSensitive = ref(false);
+const netUpKB = ref(0);
+const netDownKB = ref(0);
+
+let lastNetSent = 0;
+let lastNetRecv = 0;
+let lastNetTs = 0;
+let pollTimer: ReturnType<typeof setInterval> | undefined;
+
+const cpuPercent = computed(() => clampPct(currentInfo.value?.cpuUsedPercent));
+const memPercent = computed(() => clampPct(currentInfo.value?.memoryUsedPercent));
+const uptimeText = computed(() => formatUptime(currentInfo.value?.runningTime) || '-');
+const disks = computed(() => (currentInfo.value?.diskData || []).slice(0, 4));
+const quickItems = computed(() => (baseInfo.value?.quickJump || []).filter((q) => q.isShow).slice(0, 4));
+
+function clampPct(val?: number): number {
+    if (!val || Number.isNaN(val)) return 0;
+    return Math.min(100, Math.max(0, val));
+}
+
+function formatNum(val?: number): string {
+    return typeof val === 'number' ? val.toFixed(2) : '0.00';
+}
+
+function dashOffset(pct: number): number {
+    return CIRCUMFERENCE * (1 - clampPct(pct) / 100);
+}
+
+function resolveQuickRoute(item: Dashboard.QuickJump): string {
+    if (item.router && item.router.startsWith('/')) {
+        return item.router;
+    }
+    const map: Record<string, string> = {
+        Website: '/websites',
+        Database: '/databases/mysql',
+        Cronjob: '/cronjobs/cronjob',
+        Container: '/containers/container',
+        File: '/hosts/files',
+    };
+    return map[item.name] || '/hosts/monitor/monitor';
+}
+
+const applyCurrentMetrics = (data: Dashboard.CurrentInfo) => {
+    const nowTs = Date.now();
+    if (lastNetTs > 0 && nowTs > lastNetTs) {
+        const dtSec = (nowTs - lastNetTs) / 1000;
+        const dSent = Math.max(0, (data.netBytesSent || 0) - lastNetSent);
+        const dRecv = Math.max(0, (data.netBytesRecv || 0) - lastNetRecv);
+        netUpKB.value = Number((dSent / dtSec / 1024).toFixed(2));
+        netDownKB.value = Number((dRecv / dtSec / 1024).toFixed(2));
+    }
+    lastNetSent = data.netBytesSent || 0;
+    lastNetRecv = data.netBytesRecv || 0;
+    lastNetTs = nowTs;
+    currentInfo.value = data;
+    emit('telemetry', {
+        cpu: clampPct(data.cpuUsedPercent),
+        mem: clampPct(data.memoryUsedPercent),
+    });
+};
+
+const fetchBase = async () => {
+    try {
+        lastNetTs = 0;
+        const res = await loadBaseInfo('all', 'all', currentNode.value);
+        baseInfo.value = res.data;
+        if (res.data?.currentInfo) {
+            applyCurrentMetrics(res.data.currentInfo);
+        }
+    } catch {}
+};
+
+const fetchCurrent = async () => {
+    if (document.hidden || desktopStore.locked) return;
+    try {
+        const res = await loadCurrentInfo('all', 'all', currentNode.value);
+        if (res.data) {
+            applyCurrentMetrics(res.data);
+        }
+    } catch {}
+};
+
+const refreshAll = async () => {
+    await fetchBase();
+};
+
+watch(currentNode, () => {
+    refreshAll();
+});
+
+defineExpose({
+    refresh: refreshAll,
+});
+
+onMounted(() => {
+    fetchBase();
+    pollTimer = setInterval(fetchCurrent, 3500);
+});
+
+onBeforeUnmount(() => {
+    clearInterval(pollTimer);
+});
+</script>
+
+<style scoped lang="scss">
+.os-widgets {
+    width: 316px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: 100%;
+    overflow-y: auto;
+    padding-right: 2px;
+
+    &::-webkit-scrollbar {
+        width: 4px;
+    }
+}
+
+.os-widget-card {
+    border-radius: 16px;
+    padding: 14px 15px;
+    background: rgba(10, 16, 29, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+        0 12px 28px -10px rgba(2, 6, 23, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    color: #f1f5f9;
+    transition:
+        border-color 0.16s ease,
+        transform 0.16s ease;
+
+    &.is-clickable {
+        cursor: pointer;
+
+        &:hover {
+            border-color: rgba(45, 212, 191, 0.44);
+            transform: translateY(-1px);
+        }
+    }
+}
+
+html:not(.dark) .os-widget-card {
+    background: rgba(255, 255, 255, 0.72);
+    border-color: rgba(15, 23, 42, 0.1);
+    box-shadow:
+        0 12px 28px -10px rgba(15, 23, 42, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    color: #0f172a;
+}
+
+.os-widget-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.os-widget-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.os-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
+    flex-shrink: 0;
+}
+
+.os-widget-title {
+    font-size: 13px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.os-widget-badge {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(20, 184, 166, 0.16);
+    color: #2dd4bf;
+}
+
+html:not(.dark) .os-widget-badge {
+    color: #0f766e;
+}
+
+.os-widget-icon-btn {
+    width: 24px;
+    height: 24px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    opacity: 0.72;
+    cursor: pointer;
+
+    &:hover {
+        opacity: 1;
+        background: rgba(148, 163, 184, 0.18);
+    }
+}
+
+.os-host-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.os-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+
+    span {
+        opacity: 0.7;
+        flex-shrink: 0;
+    }
+
+    strong {
+        font-weight: 500;
+        text-align: right;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.os-gauges {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.os-gauge {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.os-gauge-svg {
+    width: 78px;
+    height: 78px;
+    transform: rotate(-90deg);
+}
+
+.os-gauge-track {
+    fill: none;
+    stroke: rgba(148, 163, 184, 0.2);
+    stroke-width: 6.5;
+}
+
+.os-gauge-fill {
+    fill: none;
+    stroke-width: 6.5;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.5s ease;
+
+    &.is-cpu {
+        stroke: #14b8a6;
+    }
+    &.is-mem {
+        stroke: #38bdf8;
+    }
+}
+
+.os-gauge-center {
+    position: absolute;
+    top: 19px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.1;
+
+    strong {
+        font-size: 15px;
+    }
+
+    span {
+        font-size: 10px;
+        opacity: 0.68;
+    }
+}
+
+.os-gauge-sub {
+    margin-top: 4px;
+    font-size: 11px;
+    opacity: 0.78;
+    text-align: center;
+}
+
+.os-swap-bar {
+    margin-top: 12px;
+}
+
+.os-bar-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    margin-bottom: 4px;
+}
+
+.os-progress-track {
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.22);
+    overflow: hidden;
+}
+
+.os-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.45s ease;
+
+    &.is-teal {
+        background: linear-gradient(90deg, #14b8a6, #38bdf8);
+    }
+    &.is-amber {
+        background: linear-gradient(90deg, #f59e0b, #fbbf24);
+    }
+    &.is-danger {
+        background: linear-gradient(90deg, #ef4444, #f97316);
+    }
+}
+
+.os-disk-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.os-disk-path {
+    max-width: 190px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.os-disk-sub {
+    margin-top: 3px;
+    font-size: 10.5px;
+    opacity: 0.66;
+}
+
+.os-net-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.os-net-box {
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(148, 163, 184, 0.12);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    strong {
+        font-size: 13px;
+    }
+
+    small {
+        font-size: 10.5px;
+        opacity: 0.68;
+    }
+}
+
+.os-net-dir {
+    font-size: 11px;
+    font-weight: 600;
+
+    &.is-up {
+        color: #2dd4bf;
+    }
+    &.is-down {
+        color: #38bdf8;
+    }
+}
+
+html:not(.dark) .os-net-dir {
+    &.is-up {
+        color: #0d9488;
+    }
+    &.is-down {
+        color: #0284c7;
+    }
+}
+
+.os-quick-grid {
+    margin-top: 10px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+}
+
+.os-quick-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 9px;
+    border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(148, 163, 184, 0.08);
+    color: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition:
+        border-color 0.14s ease,
+        background-color 0.14s ease;
+
+    &:hover {
+        border-color: rgba(45, 212, 191, 0.55);
+        background: rgba(20, 184, 166, 0.16);
+    }
+}
+
+.os-quick-label {
+    opacity: 0.82;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 1024px) {
+    .os-widgets {
+        display: none;
+    }
+}
+</style>

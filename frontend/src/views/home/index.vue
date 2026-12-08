@@ -1545,7 +1545,7 @@ onBeforeUnmount(() => {
     margin: -8px 10px 3px 20px;
 
     &:hover {
-        background-color: rgba(0, 94, 235, 0.03);
+        background-color: color-mix(in srgb, var(--el-color-primary) 5%, transparent);
     }
 
     .name {

@@ -3,6 +3,7 @@ import i18n from '@/lang';
 import router from '@/routers';
 import { useGlobalStore } from '@/composables/useGlobalStore';
 import { MsgError } from '@/utils/message';
+import { isOsEmbeddedWindow, OS_MSG } from '@/utils/os-bridge';
 
 export type AuthResponseAction = 'reject' | 'return';
 
@@ -22,6 +23,10 @@ export const redirectToEntrance = () => {
     const { entrance, globalStore } = useGlobalStore();
     globalStore.setLogStatus(false);
     globalStore.clearAuthInfo();
+    if (isOsEmbeddedWindow() && window.parent) {
+        window.parent.postMessage({ type: OS_MSG.AUTH_EXPIRED, reason: 'entrance' }, window.location.origin);
+        return;
+    }
     router.push({
         name: 'entrance',
         params: { code: entrance.value },
@@ -29,6 +34,10 @@ export const redirectToEntrance = () => {
 };
 
 export const redirectToExpired = () => {
+    if (isOsEmbeddedWindow() && window.parent) {
+        window.parent.postMessage({ type: OS_MSG.AUTH_EXPIRED, reason: 'expired' }, window.location.origin);
+        return;
+    }
     router.push({ name: 'Expired' });
 };
 

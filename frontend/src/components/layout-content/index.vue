@@ -99,19 +99,19 @@ const hasMainTopGap = () => hasTitleContent() || Boolean(slots.prompt);
 @use '@/styles/mixins.scss' as *;
 
 .content-container__app {
-    margin-top: 7px;
+    margin-top: 4px;
 }
 
 .content-container__search {
-    margin-top: 7px;
+    margin-top: 10px;
     .el-card {
-        --el-card-padding: 8px 12px;
+        --el-card-padding: 10px 14px;
     }
 }
 
 .content-container__title {
-    font-weight: 400;
-    font-size: 18px;
+    font-weight: 500;
+    font-size: 16px;
 
     :deep(.el-button + .el-button) {
         margin: 0 !important;
@@ -136,7 +136,7 @@ const hasMainTopGap = () => hasTitleContent() || Boolean(slots.prompt);
 }
 
 .content-container__main {
-    margin-top: 10px;
+    margin-top: 12px;
 }
 
 .prompt {
@@ -144,16 +144,16 @@ const hasMainTopGap = () => hasTitleContent() || Boolean(slots.prompt);
 }
 
 .divider {
-    margin-top: 20px;
+    margin-top: 14px;
     border: 0;
-    border-top: var(--panel-border);
+    border-top: 1px solid var(--el-border-color-lighter);
 }
 
 .main-box {
     position: relative;
 }
 .main-content {
-    margin-top: 15px;
+    margin-top: 14px;
 }
 .main-content--compact {
     margin-top: 0;

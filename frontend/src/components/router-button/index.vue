@@ -1,28 +1,33 @@
 <template>
     <div>
-        <el-card class="router_card p-1 sm:p-0">
-            <div class="flex w-full flex-col justify-start sm:items-center items-start sm:justify-between sm:flex-row">
-                <el-radio-group :model-value="activeName" @update:model-value="updateActiveName" @change="handleChange">
-                    <el-radio-button
-                        class="router_card_button"
-                        :class="{ 'opacity-50': button.disabled }"
-                        :label="button.label"
-                        :value="button.label"
-                        :disabled="button.disabled"
+        <div class="zhi-segmented-bar">
+            <div class="zhi-segmented-row">
+                <div class="zhi-segmented-group" role="tablist">
+                    <button
                         v-for="(button, index) in buttonArray"
-                        size="large"
                         :key="index"
+                        type="button"
+                        role="tab"
+                        class="zhi-segmented-item"
+                        :class="{
+                            'is-active': activeName === button.label,
+                            'is-disabled': button.disabled,
+                        }"
+                        :aria-selected="activeName === button.label"
+                        :disabled="button.disabled"
+                        @click="onSelectButton(button)"
                     >
-                        <el-badge :value="button.count" v-if="button.count" is-dot>
+                        <el-badge v-if="button.count" :value="button.count" is-dot>
                             <span>{{ button.label }}</span>
                         </el-badge>
-                    </el-radio-button>
-                </el-radio-group>
-                <div class="flex flex-col gap-2 sm:flex-row">
+                        <span v-else>{{ button.label }}</span>
+                    </button>
+                </div>
+                <div v-if="$slots['route-button']" class="zhi-segmented-actions">
                     <slot name="route-button"></slot>
                 </div>
             </div>
-        </el-card>
+        </div>
         <div v-if="currentNodeVersionMismatch" class="mt-3">
             <el-alert type="warning" :closable="false" show-icon :title="$t('setting.currentNodeVersionNotSame')" />
         </div>
@@ -73,15 +78,13 @@ const buttonArray = computed(() => {
 const activeName = ref('');
 const currentNodeVersionMismatch = ref(false);
 
-const updateActiveName = (label: string | number | boolean) => {
-    if (!props.activePath) activeName.value = String(label);
-};
-
-const handleChange = async (label: string) => {
-    const btn = buttonArray.value.find((btn) => btn.label === label);
-    if (!btn || btn.disabled) {
+const onSelectButton = async (btn: RouterButton) => {
+    if (btn.disabled) {
         syncActiveName();
         return;
+    }
+    if (!props.activePath) {
+        activeName.value = btn.label;
     }
     try {
         if (btn.path) await openPage({ path: btn.path });
@@ -146,32 +149,69 @@ function syncActiveName() {
 </script>
 
 <style lang="scss" scoped>
-.router_card {
-    --el-card-padding: 0;
+.zhi-segmented-bar {
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 10px;
+    padding: 6px 10px;
+}
 
-    :deep(.el-card__body) {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
+.zhi-segmented-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+}
+
+.zhi-segmented-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--el-fill-color-light);
+}
+
+.zhi-segmented-item {
+    min-width: 88px;
+    height: 30px;
+    padding: 0 14px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--el-text-color-secondary);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+    &:hover:not(.is-disabled):not(.is-active) {
+        color: var(--el-text-color-primary);
+    }
+
+    &.is-active {
+        background: var(--el-bg-color);
+        color: var(--el-color-primary);
+        border-color: var(--el-border-color-lighter);
+        box-shadow: var(--el-box-shadow-lighter);
+    }
+
+    &.is-disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
     }
 }
 
-.router_card_button {
-    :deep(.el-radio-button__inner) {
-        min-width: 100px;
-        height: 100%;
-        background-color: var(--panel-button-active) !important;
-        box-shadow: none !important;
-        outline: none !important;
-        border: 2px solid transparent !important;
-        color: var(--el-text-color-regular) !important;
-    }
-
-    :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
-        color: var(--panel-button-text-color) !important;
-        background-color: var(--panel-button-bg-color) !important;
-        border-color: var(--panel-color-primary) !important;
-        border-radius: 4px;
-    }
+.zhi-segmented-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
 }
 </style>

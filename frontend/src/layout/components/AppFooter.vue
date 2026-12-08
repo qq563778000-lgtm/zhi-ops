@@ -1,12 +1,12 @@
 <template>
-    <div class="footer" :class="{ 'footer--mobile': isMobile }">
+    <footer class="footer" :class="{ 'footer--mobile': isMobile }">
         <div class="footer-content">
             <div class="footer-copyright">
                 <span>Copyright © {{ year }} 中国人民群众</span>
             </div>
-            <SystemUpgrade class="footer-upgrade" />
+            <SystemUpgrade class="footer-upgrade font-mono-num" />
         </div>
-    </div>
+    </footer>
 </template>
 
 <script setup lang="ts">
@@ -23,28 +23,25 @@ const year = new Date().getFullYear();
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 48px;
+    min-height: 36px;
     height: auto;
     background: var(--panel-footer-bg);
     border-top: 1px solid var(--panel-footer-border);
     box-sizing: border-box;
-    padding: 10px 12px;
-    a {
-        font-size: 12px;
-        color: #858585;
-        text-decoration: none;
-        letter-spacing: 0.5px;
-    }
+    padding: 6px 12px;
+    flex-shrink: 0;
+
+    a,
     span {
         font-size: 12px;
-        color: #858585;
+        color: var(--el-text-color-secondary);
         text-decoration: none;
-        letter-spacing: 0.5px;
+        letter-spacing: 0.02em;
     }
 }
 
 .footer--mobile {
-    min-height: 76px;
+    min-height: 44px;
 }
 
 .footer-content {
@@ -53,18 +50,13 @@ const year = new Date().getFullYear();
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 8px 12px;
+    gap: 6px 12px;
 }
 
 .footer-copyright {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-}
-
-.footer-navigation-panel {
-    order: -1;
-    flex-basis: 100%;
 }
 
 .footer-upgrade {
@@ -79,7 +71,7 @@ const year = new Date().getFullYear();
     }
 
     .footer {
-        padding: 10px 20px;
+        padding: 6px 20px;
     }
 
     .footer-copyright {

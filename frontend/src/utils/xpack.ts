@@ -50,7 +50,9 @@ export async function initFavicon() {
     const isPro = globalStore.isXpackOrEE;
     const themeColor = globalStore.themeConfig.primary;
     const customFaviconUrl = `/api/v2/images/favicon?t=${Date.now()}`;
-    const fallbackSvg = isPro ? await getColoredFavicon(faviconUrl, themeColor) : await getColoredFavicon(faviconUrl, '#005eeb');
+    const fallbackSvg = isPro
+        ? await getColoredFavicon(faviconUrl, themeColor)
+        : await getColoredFavicon(faviconUrl, '#0d9488');
     const setLink = (href: string, type = 'image/svg+xml') => {
         let link = document.querySelector("link[rel*='icon']") as HTMLLinkElement;
         if (!link) {

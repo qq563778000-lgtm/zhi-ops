@@ -48,13 +48,13 @@ function getThemeColors() {
     const isDarkTheme = document.documentElement.classList.contains('dark');
     const style = getComputedStyle(document.documentElement);
     return {
-        primaryLight2: style.getPropertyValue('--panel-color-primary-light-3').trim() || '#4c8ef1',
-        primaryLight1: style.getPropertyValue('--panel-color-primary').trim() || '#005eeb',
-        pieBgColor: isDarkTheme ? '#434552' : '#ffffff',
-        textColor: isDarkTheme ? '#ffffff' : '#0f0f0f',
-        subtextColor: isDarkTheme ? '#BBBFC4' : '#646A73',
-        shadowColor: isDarkTheme ? '#16191D' : 'rgba(0, 94, 235, 0.1)',
-        backgroundStyleColor: isDarkTheme ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 94, 235, 0.05)',
+        primaryLight2: style.getPropertyValue('--panel-color-primary-light-3').trim() || '#2dd4bf',
+        primaryLight1: style.getPropertyValue('--panel-color-primary').trim() || '#0d9488',
+        pieBgColor: isDarkTheme ? '#172133' : '#ffffff',
+        textColor: isDarkTheme ? '#f1f5f9' : '#0f172a',
+        subtextColor: isDarkTheme ? '#94a3b8' : '#64748b',
+        shadowColor: isDarkTheme ? '#05070c' : 'rgba(13, 148, 136, 0.14)',
+        backgroundStyleColor: isDarkTheme ? 'rgba(148, 163, 184, 0.12)' : 'rgba(13, 148, 136, 0.08)',
     };
 }
 

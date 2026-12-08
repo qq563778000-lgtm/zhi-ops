@@ -6,6 +6,7 @@ import TabsStore from './modules/tabs';
 import TerminalStore from './modules/terminal';
 import TerminalSessionStore, { TerminalDockSessionStore } from './modules/terminal-session';
 import ProcessStore from './modules/process';
+import DesktopStore from './modules/desktop';
 
 const pinia = createPinia();
 pinia.use(piniaPluginPersistedstate);
@@ -18,6 +19,7 @@ export {
     TerminalSessionStore,
     TerminalDockSessionStore,
     ProcessStore,
+    DesktopStore,
 };
 
 export default pinia;

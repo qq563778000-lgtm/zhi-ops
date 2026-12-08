@@ -4,13 +4,10 @@
         element-loading-text="Loading..."
         :element-loading-spinner="loadingSvg"
         element-loading-svg-view-box="-10, -10, 50, 50"
-        element-loading-background="rgba(122, 122, 122, 0.01)"
+        element-loading-background="rgba(11, 17, 32, 0.25)"
     >
-        <div class="fixed" v-if="!isCollapse">
-            <PrimaryMenu />
-        </div>
         <Logo :isCollapse="isCollapse" />
-        <el-scrollbar>
+        <el-scrollbar class="sidebar-scroll">
             <el-skeleton v-if="!menuStore.isMenuLoaded" :rows="8" animated class="p-4" />
             <el-menu
                 v-else
@@ -25,33 +22,11 @@
                 <SubItem :menuList="routerMenus" :level="0" />
             </el-menu>
         </el-scrollbar>
-        <Collapse
-            ref="nodeSelectorRef"
-            class="node-selector"
-            :version="menuStore.systemVersion"
-            @open-task="openTask"
-            @node-switching="handleNodeSwitching"
-            @user-change="currentUser = $event"
-        />
-        <div class="user-actions" :class="{ 'is-collapsed': isCollapse }">
-            <button
-                v-if="currentUser"
-                type="button"
-                class="user-entry"
-                :aria-label="$t('xpack.user.userInfo') + ' ' + currentUser.name"
-                @click="nodeSelectorRef?.openUserInfo()"
-            >
-                <SvgIcon class="icon" iconName="p-gerenzhongxin1" />
-                <span v-if="!isCollapse" class="user-name">{{ currentUser.name }}</span>
-            </button>
-            <button
-                type="button"
-                class="user-entry logout-entry"
-                :aria-label="$t('header.exitSystem')"
-                @click="nodeSelectorRef?.logout()"
-            >
-                <SvgIcon class="icon" iconName="p-tuichudenglu3" />
-            </button>
+        <div class="sidebar-rail-footer" :class="{ 'is-collapsed': isCollapse }">
+            <span class="rail-status-dot" />
+            <span v-if="!isCollapse" class="rail-version font-mono-num">
+                {{ menuStore.systemVersion || 'ZhiOps' }}
+            </span>
         </div>
     </div>
 </template>
@@ -61,20 +36,16 @@ import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { RouteRecordRaw, useRoute, useRouter } from 'vue-router';
 import { loadingSvg } from '@/utils/svg';
 import Logo from './components/Logo.vue';
-import Collapse from './components/Collapse.vue';
 import SubItem from './components/SubItem.vue';
 import { MenuStore } from '@/store';
 import { loadMenuList } from '@/utils/menu';
-import PrimaryMenu from '@/assets/images/menu-bg.svg?component';
 import { useGlobalStore } from '@/composables/useGlobalStore';
-import type { Login } from '@/api/interface/auth';
+import bus from '@/global/bus';
 
 const route = useRoute();
 const router = useRouter();
 const menuStore = MenuStore();
 const { currentNode, isAdmin, isNodeAdmin, menuAccordion, permissions, masterOnlyPermissions } = useGlobalStore();
-const nodeSelectorRef = ref<InstanceType<typeof Collapse>>();
-const currentUser = ref<Login.AuthInfo>();
 
 const activeMenu = computed(() => {
     const { meta, path } = route;
@@ -82,7 +53,7 @@ const activeMenu = computed(() => {
 });
 const isCollapse = computed((): boolean => menuStore.isCollapse);
 
-let routerMenus = computed((): RouteRecordRaw[] => {
+const routerMenus = computed((): RouteRecordRaw[] => {
     return buildRegisteredMenuList(menuStore.menuList as RouteRecordRaw[]).filter(
         (route) => route.meta && !route.meta.hideInSidebar,
     );
@@ -113,28 +84,11 @@ const handleWindowResize = () => {
     if (isCollapse.value && screenWidth.value > 1200) menuStore.setCollapse();
 };
 window.addEventListener('resize', handleWindowResize);
-const emit = defineEmits(['menuClick', 'openTask']);
-const handleMenuClick = (path) => {
+
+const emit = defineEmits(['menuClick']);
+const handleMenuClick = (path: string) => {
     emit('menuClick', path);
 };
-
-const openTask = () => {
-    emit('openTask');
-};
-
-onMounted(() => {
-    screenWidth.value = document.body.clientWidth;
-    if (!isCollapse.value && screenWidth.value < 1200) {
-        menuStore.setCollapse();
-    }
-    if (!menuStore.isMenuLoaded) {
-        loadMenuList();
-    }
-});
-
-onBeforeUnmount(() => {
-    window.removeEventListener('resize', handleWindowResize);
-});
 
 const menuWatcher = watch(
     [
@@ -159,20 +113,32 @@ const handleNodeSwitching = (switching: boolean) => {
         menuWatcher.resume();
     }
 };
+
+onMounted(() => {
+    bus.on('nodeSwitching', handleNodeSwitching);
+    screenWidth.value = document.body.clientWidth;
+    if (!isCollapse.value && screenWidth.value < 1200) {
+        menuStore.setCollapse();
+    }
+    if (!menuStore.isMenuLoaded) {
+        loadMenuList();
+    }
+});
+
+onBeforeUnmount(() => {
+    bus.off('nodeSwitching');
+    window.removeEventListener('resize', handleWindowResize);
+});
 </script>
 
 <style lang="scss" scoped>
 @use 'index';
 
-.background {
-    z-index: 20;
-}
-
 .custom-menu :deep(.el-menu-item) {
     white-space: normal !important;
     word-break: break-word;
     overflow-wrap: break-word;
-    line-height: normal;
+    line-height: 1.35;
 }
 
 .sidebar-container {
@@ -180,84 +146,50 @@ const handleNodeSwitching = (switching: boolean) => {
     display: flex;
     flex-direction: column;
     height: 100%;
-    background: var(--panel-menu-bg-color) no-repeat top;
+    background: var(--zhi-sidebar-bg);
+    border-right: 1px solid var(--zhi-sidebar-border);
 
-    .logo,
-    .node-selector {
-        flex-shrink: 0;
-    }
-
-    .el-scrollbar {
+    .sidebar-scroll {
         flex: 1;
         min-height: 0;
-        .el-menu {
-            overflow: auto;
-            overflow-x: hidden;
+
+        :deep(.el-menu) {
             border-right: none;
         }
     }
 }
 
-.ico {
-    height: 20px !important;
-}
-
-.user-actions {
-    display: flex;
+.sidebar-rail-footer {
+    height: 36px;
     flex-shrink: 0;
-    border-top: 1px solid var(--panel-footer-border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 18px;
+    border-top: 1px solid var(--zhi-sidebar-border);
+    color: var(--zhi-sidebar-text);
+    font-size: 11.5px;
 
-    &.is-collapsed .user-entry {
+    &.is-collapsed {
         justify-content: center;
         padding: 0;
     }
-
-    &.is-collapsed .logout-entry {
-        flex: 1;
-    }
 }
 
-.user-entry {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    flex: 1;
-    min-width: 0;
-    position: relative;
-    height: 48px;
-    padding: 0 0 0 25px;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    color: var(--panel-main-bg-color-1);
-    font-family: inherit;
-    font-size: var(--el-font-size-base);
-    line-height: 1.5;
-    text-align: left;
-    cursor: pointer;
-
-    .icon {
-        flex-shrink: 0;
-        font-size: 8px;
-    }
-
-    .user-name {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    &:hover,
-    &:focus-visible {
-        color: var(--el-color-primary);
-        background: var(--el-menu-item-bg-color);
-    }
+.rail-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--zhi-sidebar-text-active, #2dd4bf);
+    box-shadow: 0 0 8px rgba(45, 212, 191, 0.5);
 }
-.logout-entry {
-    flex: 0 0 42px;
-    justify-content: center;
-    padding: 0;
-    border-left: 1px solid var(--panel-footer-border);
+
+.rail-version {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    letter-spacing: 0.02em;
+    opacity: 0.85;
 }
 </style>

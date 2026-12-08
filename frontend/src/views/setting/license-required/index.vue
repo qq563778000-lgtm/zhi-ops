@@ -212,7 +212,7 @@ const loadImage = (name: string) => {
 };
 
 const applyLoginThemeColor = () => {
-    const loginBtnLinkColor = themeConfig.value.loginBtnLinkColor || '#005eeb';
+    const loginBtnLinkColor = themeConfig.value.loginBtnLinkColor || '#0d9488';
     document.documentElement.style.setProperty('--login-btn-link-color', loginBtnLinkColor);
     document.documentElement.style.setProperty(
         '--login-btn-link-hover-color',
@@ -483,10 +483,10 @@ onUnmounted(() => {
     top: 16px;
     right: 20px;
     z-index: 1;
-    color: var(--login-btn-link-color, #005eeb);
+    color: var(--login-btn-link-color, #0d9488);
 
     &:hover {
-        color: var(--login-btn-link-hover-color, #0054d3);
+        color: var(--login-btn-link-hover-color, #0f766e);
     }
 }
 
@@ -515,13 +515,13 @@ onUnmounted(() => {
     }
 
     .login-button {
-        background-color: var(--login-btn-link-color, #005eeb);
-        border-color: var(--login-btn-link-color, #005eeb);
+        background-color: var(--login-btn-link-color, #0d9488);
+        border-color: var(--login-btn-link-color, #0d9488);
         color: #ffffff;
 
         &:hover {
-            background-color: var(--login-btn-link-hover-color, #0054d3) !important;
-            border-color: var(--login-btn-link-hover-color, #0054d3) !important;
+            background-color: var(--login-btn-link-hover-color, #0f766e) !important;
+            border-color: var(--login-btn-link-hover-color, #0f766e) !important;
             outline: none !important;
         }
     }
@@ -572,10 +572,10 @@ onUnmounted(() => {
         width: 80px;
         height: 20px;
         padding: 0;
-        color: var(--login-btn-link-color, #005eeb);
+        color: var(--login-btn-link-color, #0d9488);
 
         &:hover {
-            color: var(--login-btn-link-hover-color, #0054d3);
+            color: var(--login-btn-link-hover-color, #0f766e);
         }
     }
 }
@@ -646,7 +646,7 @@ onUnmounted(() => {
     }
 
     &::after {
-        border-color: var(--login-btn-link-color, #005eeb) transparent transparent;
+        border-color: var(--login-btn-link-color, #0d9488) transparent transparent;
         animation: restore-spin 0.9s linear infinite;
     }
 
@@ -654,8 +654,8 @@ onUnmounted(() => {
         position: absolute;
         inset: 19px;
         border-radius: 50%;
-        background: var(--login-btn-link-color, #005eeb);
-        box-shadow: 0 0 0 6px color-mix(in srgb, var(--login-btn-link-color, #005eeb) 10%, transparent);
+        background: var(--login-btn-link-color, #0d9488);
+        box-shadow: 0 0 0 6px color-mix(in srgb, var(--login-btn-link-color, #0d9488) 10%, transparent);
         animation: restore-pulse 1.5s ease-in-out infinite;
     }
 }

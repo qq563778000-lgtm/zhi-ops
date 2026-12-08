@@ -1,24 +1,26 @@
 <template>
-    <el-tabs
-        v-bind="$attrs"
-        v-model="tabsStore.activeTabPath"
-        class="common-tabs"
-        type="card"
-        :closable="tabsStore.openedTabs.length > 1"
-        @tab-change="tabChange"
-        @tab-remove="closeTab"
-    >
-        <tabs-view-item
-            v-for="item in tabsStore.openedTabs"
-            ref="tabItems"
-            :key="item.path"
-            :tab-item="item"
-            @close-tab="closeTab"
-            @close-other-tabs="closeOtherTabs"
-            @close-tabs="closeTabs"
-            @dropdown-visible-change="dropdownVisibleChange"
-        />
-    </el-tabs>
+    <div class="zhi-tabs-bar">
+        <el-tabs
+            v-bind="$attrs"
+            v-model="tabsStore.activeTabPath"
+            class="common-tabs"
+            type="card"
+            :closable="tabsStore.openedTabs.length > 1"
+            @tab-change="tabChange"
+            @tab-remove="closeTab"
+        >
+            <tabs-view-item
+                v-for="item in tabsStore.openedTabs"
+                ref="tabItems"
+                :key="item.path"
+                :tab-item="item"
+                @close-tab="closeTab"
+                @close-other-tabs="closeOtherTabs"
+                @close-tabs="closeTabs"
+                @dropdown-visible-change="dropdownVisibleChange"
+            />
+        </el-tabs>
+    </div>
 </template>
 
 <script setup lang="ts">
@@ -39,17 +41,18 @@ onMounted(() => {
     tabsStore.activeTabPath = route.path;
 });
 
-const tabChange = (tabPath) => {
-    const tab = tabsStore.findTab(tabPath);
+const tabChange = (tabPath: string | number) => {
+    const tab = tabsStore.findTab(String(tabPath));
     if (tab) {
         router.push({ path: tab.path, query: { uncached: 'true' } });
         tabsStore.activeTabPath = tab.path;
     }
 };
 
-const closeTab = (tabPath) => {
-    const lastTabPath = tabsStore.removeTab(tabPath);
-    if (tabPath !== tabsStore.activeTabPath) {
+const closeTab = (tabPath: string | number) => {
+    const path = String(tabPath);
+    const lastTabPath = tabsStore.removeTab(path);
+    if (path !== tabsStore.activeTabPath) {
         return;
     }
     if (lastTabPath) {
@@ -57,21 +60,20 @@ const closeTab = (tabPath) => {
     }
 };
 
-const closeOtherTabs = (tabPath) => {
+const closeOtherTabs = (tabPath: string) => {
     tabsStore.removeOtherTabs(tabPath);
     tabChange(tabPath);
 };
 
-const closeTabs = (tabPath, type) => {
+const closeTabs = (tabPath: string, type: 'left' | 'right') => {
     tabsStore.removeTabs(tabPath, type);
     tabChange(tabPath);
 };
 
-const dropdownVisibleChange = (visible, tabPath) => {
-    if (visible) {
-        // 关闭其他下拉菜单
-        tabItems.value.forEach(({ dropdownRef }) => {
-            if (dropdownRef.id !== tabPath) {
+const dropdownVisibleChange = (visible: boolean, tabPath: string) => {
+    if (visible && Array.isArray(tabItems.value)) {
+        tabItems.value.forEach(({ dropdownRef }: any) => {
+            if (dropdownRef && dropdownRef.id !== tabPath) {
                 dropdownRef.handleClose();
             }
         });
@@ -80,16 +82,61 @@ const dropdownVisibleChange = (visible, tabPath) => {
 </script>
 
 <style scoped lang="scss">
-:deep(.el-tabs__header) {
+.zhi-tabs-bar {
+    flex-shrink: 0;
+    padding: 0 20px;
+    background: var(--el-bg-color);
+    border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.common-tabs {
     margin: 0;
-    .el-tabs__item.is-active {
-        border-bottom-color: var(--el-color-primary) !important;
-        border-bottom-width: 2px !important;
+
+    :deep(.el-tabs__header) {
+        margin: 0;
+        height: 36px;
+        border-bottom: none;
+    }
+
+    :deep(.el-tabs__nav) {
+        border: none !important;
+        gap: 4px;
+    }
+
+    :deep(.el-tabs__item) {
+        height: 36px;
+        line-height: 36px;
+        padding: 0 12px !important;
+        border: none !important;
+        border-bottom: 2px solid transparent !important;
+        border-radius: 0;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--el-text-color-secondary);
+        background: transparent;
+        transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+
+        &:hover {
+            color: var(--el-text-color-primary);
+            background: var(--el-fill-color-light);
+        }
+
+        &.is-active {
+            color: var(--el-color-primary);
+            background: transparent;
+            border-bottom-color: var(--el-color-primary) !important;
+        }
+    }
+
+    :deep(.el-tabs__nav-prev),
+    :deep(.el-tabs__nav-next) {
+        line-height: 36px;
     }
 }
-.common-tabs {
-    margin-bottom: 7px;
-    margin-left: 20px;
-    margin-right: 20px;
+
+@media (max-width: 767px) {
+    .zhi-tabs-bar {
+        padding: 0 12px;
+    }
 }
 </style>

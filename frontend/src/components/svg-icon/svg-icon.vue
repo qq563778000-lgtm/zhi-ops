@@ -16,7 +16,7 @@ const props = defineProps({
     },
     color: {
         type: String,
-        default: '#005eeb',
+        default: 'currentColor',
     },
 });
 const iconClassName = computed(() => {

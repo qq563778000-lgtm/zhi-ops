@@ -4,7 +4,7 @@
     "version": "2.0",
     "description": "Zhi运维平台 前端",
     "scripts": {
-        "dev": "node --max-old-space-size=8192 ./node_modules/.bin/vite --host",
+        "dev": "node --max-old-space-size=8192 ./node_modules/vite/bin/vite.js --host",
         "serve": "vite",
         "build:dev": "vite build --mode development",
         "type-check": "node --max-old-space-size=8192 ./node_modules/vue-tsc/bin/vue-tsc.js --noEmit",

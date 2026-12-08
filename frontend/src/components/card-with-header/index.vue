@@ -61,34 +61,25 @@ defineProps({
         align-items: center;
         gap: 12px;
         min-width: 0;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--el-border-color-lighter);
 
         .header-left {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
             min-width: 0;
 
             .header-span {
                 position: relative;
-                font-size: 16px;
-                font-weight: 500;
-                margin-left: 18px;
+                font-size: 15px;
+                font-weight: 600;
+                letter-spacing: -0.01em;
+                color: var(--el-text-color-primary);
                 display: flex;
                 align-items: center;
                 min-width: 0;
                 overflow-wrap: anywhere;
-
-                &::before {
-                    position: absolute;
-                    top: 50%;
-                    transform: translateY(-50%);
-                    left: -13px;
-                    width: 4px;
-                    height: 14px;
-                    content: '';
-                    background: $primary-color;
-                    border-radius: 10px;
-                }
             }
         }
 
@@ -100,7 +91,7 @@ defineProps({
     }
 
     .body-content {
-        margin-top: 20px;
+        margin-top: 16px;
     }
 }
 

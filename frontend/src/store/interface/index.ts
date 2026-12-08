@@ -32,6 +32,7 @@ export interface GlobalState {
     device: DeviceType;
     themeConfig: ThemeConfigProp;
     // ui
+    uiMode: 'desktop' | 'classic';
     isFullScreen: boolean;
     openMenuTabs: boolean;
     menuAccordion: boolean;

@@ -209,7 +209,7 @@ defineExpose({
     border-top: 1px var(--el-border-color) var(--el-border-style);
 }
 .alert {
-    background-color: rgba(0, 94, 235, 0.03);
+    background-color: var(--panel-alert-bg-color);
 }
 
 .card-title {

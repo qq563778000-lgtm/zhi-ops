@@ -108,7 +108,7 @@ const form = reactive({
 const formRef = ref<FormInstance>();
 const STORAGE_KEY = 'theme-predefine-colors';
 const lightPredefineColors = ref([
-    '#005eeb',
+    '#0d9488',
     '#238636',
     '#3D8EFF',
     '#F0BE96',
@@ -120,9 +120,9 @@ const lightPredefineColors = ref([
     '#333539',
 ]);
 const darkPredefineColors = ref([
+    '#14b8a6',
     '#238636',
     '#3D8EFF',
-    '#005eeb',
     '#F0BE96',
     '#00ced1',
     '#c71585',
@@ -132,12 +132,12 @@ const darkPredefineColors = ref([
     '#333539',
 ]);
 const defaultDarkColors = [
-    { color: '#3D8EFF', label: 'xpack.theme.classicBlue' },
+    { color: '#14b8a6', label: 'xpack.theme.classicBlue' },
     { color: '#F0BE96', label: 'xpack.theme.lingXiaGold' },
     { color: '#238636', label: 'xpack.theme.freshGreen' },
 ];
 const defaultLightColors = [
-    { color: '#005eeb', label: 'xpack.theme.classicBlue' },
+    { color: '#0d9488', label: 'xpack.theme.classicBlue' },
     { color: '#238636', label: 'xpack.theme.freshGreen' },
 ];
 let darkColors = [...defaultDarkColors];
@@ -274,7 +274,7 @@ const onReSet = async () => {
         cancelButtonText: i18n.global.t('commons.button.cancel'),
         type: 'info',
     }).then(async () => {
-        form.themeColor = { light: '#005eeb', dark: '#F0BE96', themePredefineColors: themeColors.value };
+        form.themeColor = { light: '#0d9488', dark: '#14b8a6', themePredefineColors: themeColors.value };
         if (isXpackOrEE.value) {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultColors));
             themeColors.value = { ...defaultColors };
@@ -287,9 +287,9 @@ const onReSet = async () => {
             let color: string;
             if (form.theme === 'auto') {
                 const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
-                color = prefersDark.matches ? '#F0BE96' : '#005eeb';
+                color = prefersDark.matches ? '#14b8a6' : '#0d9488';
             } else {
-                color = form.theme === 'dark' ? '#F0BE96' : '#005eeb';
+                color = form.theme === 'dark' ? '#14b8a6' : '#0d9488';
             }
             themeConfig.value.primary = color;
             setPrimaryColor(color);

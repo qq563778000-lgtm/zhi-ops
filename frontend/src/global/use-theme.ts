@@ -14,6 +14,9 @@ export const useTheme = () => {
             itemTheme = prefersDark ? 'dark' : 'light';
         }
         document.documentElement.className = itemTheme === 'dark' ? 'dark' : 'light';
+        if (!isXpackOrEE.value && (!themeConfig.value.primary || themeConfig.value.primary.toLowerCase() === '#005eeb')) {
+            themeConfig.value.primary = itemTheme === 'dark' ? '#14b8a6' : '#0d9488';
+        }
         if (isXpackOrEE.value && themeConfig.value.themeColor) {
             try {
                 const themeColor = JSON.parse(themeConfig.value.themeColor);

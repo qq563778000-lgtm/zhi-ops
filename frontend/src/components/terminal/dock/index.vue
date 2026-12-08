@@ -1,5 +1,5 @@
 <template>
-    <div v-if="isAdmin && terminalStore.showTerminalButton" class="terminal-dock-handle" @click="show">
+    <div v-if="isFullScreen && isAdmin && terminalStore.showTerminalButton" class="terminal-dock-handle" @click="show">
         <el-badge
             :value="store.entries.length"
             :hidden="store.entries.length === 0"
@@ -98,8 +98,9 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import i18n from '@/lang';
+import bus from '@/global/bus';
 import { TerminalDockSessionStore, TerminalStore } from '@/store';
 import { ElMessageBox } from 'element-plus';
 import ConnectionMenu from '@/components/terminal/connection-menu/index.vue';
@@ -108,7 +109,7 @@ import { useGlobalStore } from '@/composables/useGlobalStore';
 
 const store = TerminalDockSessionStore();
 const terminalStore = TerminalStore();
-const { isAdmin } = useGlobalStore();
+const { isAdmin, isFullScreen } = useGlobalStore();
 
 const open = ref(false);
 const active = ref('');
@@ -150,7 +151,11 @@ watch(
         if (!visible) open.value = false;
     },
 );
+onMounted(() => {
+    bus.on('openTerminalDock', show);
+});
 onBeforeUnmount(() => {
+    bus.off('openTerminalDock');
     if (timer) clearInterval(timer);
 });
 

@@ -1,5 +1,14 @@
 html {
-    font-family: Helvetica Neue, Helvetica, PingFang SC, Hiragino Sans GB, Arial, sans-serif;
+    font-family: var(--zhi-font-sans, 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+.font-mono-num {
+    font-family: var(--zhi-font-mono);
+    font-variant-numeric: tabular-nums;
 }
 .flx-center {
     display: flex;
@@ -20,17 +29,15 @@ html {
 
 .fade-transform-leave-active,
 .fade-transform-enter-active {
-    transition: all 0.2s;
+    transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .fade-transform-enter-from {
     opacity: 0;
-    transition: all 0.2s;
-    transform: translateX(-30px);
+    transform: translateY(4px);
 }
 .fade-transform-leave-to {
     opacity: 0;
-    transition: all 0.2s;
-    transform: translateX(30px);
+    transform: translateY(-4px);
 }
 
 /* Breadcrumb */
@@ -49,14 +56,16 @@ html {
 }
 
 ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-    background-color: white;
+    width: 6px;
+    height: 6px;
+    background-color: transparent;
 }
 ::-webkit-scrollbar-thumb {
-    background-color: #dddee0;
-    border-radius: 20px;
-    box-shadow: inset 0 0 0 white;
+    background-color: rgba(100, 116, 139, 0.28);
+    border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(100, 116, 139, 0.45);
 }
 
 #nprogress {
@@ -80,7 +89,7 @@ html {
     font-size: 12px;
     overflow-wrap: anywhere;
     word-break: break-word;
-    color: #adb0bc;
+    color: var(--el-text-color-secondary);
     width: 100%;
     display: inline-block;
     white-space: pre-line;
@@ -89,7 +98,7 @@ html {
 .input-error {
     font-size: 12px;
     word-break: keep-all;
-    color: red;
+    color: var(--el-color-danger);
     transform: scale(0.9);
     transform-origin: left;
     width: 110%;
@@ -123,8 +132,36 @@ html {
 }
 
 .sidebar-container-popper {
+    border: 1px solid var(--zhi-sidebar-border) !important;
+    background-color: var(--zhi-sidebar-surface) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42) !important;
+    overflow: hidden;
+
+    .el-menu--popup,
     .el-menu--popup-right-start {
-        background-color: rgba(0, 94, 235, 0.1);
+        background-color: var(--zhi-sidebar-surface) !important;
+        padding: 6px;
+        min-width: 184px;
+    }
+
+    .el-menu-item {
+        height: 36px;
+        line-height: 36px;
+        border-radius: 6px;
+        margin: 2px 0;
+        color: var(--zhi-sidebar-text) !important;
+
+        &:hover {
+            background-color: var(--zhi-sidebar-item-hover) !important;
+            color: var(--zhi-sidebar-text-hover) !important;
+        }
+
+        &.is-active {
+            background-color: var(--zhi-sidebar-item-active) !important;
+            color: var(--zhi-sidebar-text-active) !important;
+            font-weight: 500;
+        }
     }
 }
 
@@ -333,19 +370,19 @@ html {
 }
 
 .monaco-editor-tree-light .el-tree-node__content:hover {
-    background-color: #e5eefd;
+    background-color: var(--el-color-primary-light-9);
 }
 
 .monaco-editor-tree-light .el-tree-node.is-current > .el-tree-node__content {
-    background-color: #e5eefd;
+    background-color: var(--el-color-primary-light-9);
 }
 
 .monaco-editor-tree-dark .el-tree-node__content:hover {
-    background-color: #111417;
+    background-color: #172133;
 }
 
 .monaco-editor-tree-dark .el-tree-node.is-current > .el-tree-node__content {
-    background-color: #111417;
+    background-color: #172133;
 }
 
 .check-label {
@@ -383,26 +420,24 @@ html {
         .header-left {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
 
             .header-span {
                 position: relative;
-                font-size: 16px;
-                font-weight: 500;
-                margin-left: 18px;
+                font-size: 15px;
+                font-weight: 600;
+                letter-spacing: -0.01em;
                 display: flex;
                 align-items: center;
+                gap: 8px;
 
                 &::before {
-                    position: absolute;
-                    top: 50%;
-                    transform: translateY(-50%);
-                    left: -13px;
-                    width: 4px;
-                    height: 14px;
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 50%;
                     content: '';
                     background: $primary-color;
-                    border-radius: 10px;
+                    flex-shrink: 0;
                 }
             }
         }

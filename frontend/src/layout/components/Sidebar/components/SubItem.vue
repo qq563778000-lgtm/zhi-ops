@@ -7,7 +7,7 @@
                 </el-icon>
                 <span>{{ $t(subItem.meta?.title as string, 2) }}</span>
             </template>
-            <SubItem :menuList="subItem.children" :level="level + 1" />
+            <SubItem :menuList="subItem.children" :level="(level ?? 0) + 1" />
         </el-sub-menu>
 
         <el-menu-item v-else-if="subItem?.children?.length === 1" :index="subItem.children[0].path">
@@ -20,12 +20,11 @@
         </el-menu-item>
 
         <el-menu-item v-else :index="subItem.path">
-            <el-icon v-if="subItem.meta?.icon && level === 0">
+            <el-icon v-if="subItem.meta?.icon && (level ?? 0) === 0">
                 <SvgIcon :iconName="subItem.meta?.icon as string" />
             </el-icon>
             <template #title>
-                <span v-if="subItem.meta?.icon && level === 0">{{ $t(subItem.meta?.title as string, 2) }}</span>
-                <span v-else style="margin-left: 10px">{{ $t(subItem.meta?.title as string, 2) }}</span>
+                <span>{{ $t(subItem.meta?.title as string, 2) }}</span>
             </template>
         </el-menu-item>
     </template>

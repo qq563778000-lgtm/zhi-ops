@@ -1,28 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080" preserveAspectRatio="xMidYMid slice">
   <defs>
     <linearGradient id="bgBase" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F5F8FF" />
-      <stop offset="50%" stop-color="#E6F0FF" />
-      <stop offset="100%" stop-color="#CFE2FF" />
+      <stop offset="0%" stop-color="#F4F6F9" />
+      <stop offset="50%" stop-color="#ECF2F4" />
+      <stop offset="100%" stop-color="#E2ECEF" />
     </linearGradient>
     <radialGradient id="glowTopRight" cx="85%" cy="15%" r="55%">
-      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.22" />
-      <stop offset="60%" stop-color="#60A5FA" stop-opacity="0.08" />
-      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0" />
+      <stop offset="0%" stop-color="#0D9488" stop-opacity="0.16" />
+      <stop offset="60%" stop-color="#14B8A6" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#14B8A6" stop-opacity="0" />
     </radialGradient>
     <radialGradient id="glowBottomLeft" cx="15%" cy="85%" r="50%">
-      <stop offset="0%" stop-color="#0EA5E9" stop-opacity="0.16" />
-      <stop offset="65%" stop-color="#38BDF8" stop-opacity="0.05" />
-      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+      <stop offset="0%" stop-color="#0F172A" stop-opacity="0.08" />
+      <stop offset="65%" stop-color="#334155" stop-opacity="0.03" />
+      <stop offset="100%" stop-color="#334155" stop-opacity="0" />
     </radialGradient>
     <pattern id="subtleGrid" width="48" height="48" patternUnits="userSpaceOnUse">
-      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#1E40AF" stroke-opacity="0.035" stroke-width="1" />
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#0F172A" stroke-opacity="0.04" stroke-width="1" />
     </pattern>
   </defs>
   <rect width="1920" height="1080" fill="url(#bgBase)" />
   <rect width="1920" height="1080" fill="url(#glowTopRight)" />
   <rect width="1920" height="1080" fill="url(#glowBottomLeft)" />
   <rect width="1920" height="1080" fill="url(#subtleGrid)" />
-  <circle cx="1640" cy="180" r="280" fill="#FFFFFF" fill-opacity="0.28" />
-  <circle cx="240" cy="920" r="320" fill="#FFFFFF" fill-opacity="0.25" />
+  <circle cx="1640" cy="180" r="280" fill="#FFFFFF" fill-opacity="0.35" />
+  <circle cx="240" cy="920" r="320" fill="#FFFFFF" fill-opacity="0.3" />
 </svg>
