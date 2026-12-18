@@ -15,6 +15,7 @@ import (
 	"github.com/qq563778000-lgtm/zhi-ops/agent/global"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/common"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/encrypt"
+	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/nodeconfig"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/xpack/providers"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -34,10 +35,35 @@ func (m *multiNodeHelper) StartClam(startClam *model.Clam, isUpdate bool) (int, 
 
 func (m *multiNodeHelper) LoadNodeInfo(isBase bool) (model.NodeInfo, error) {
 	var info model.NodeInfo
-	info.BaseDir = common.LoadParams("BASE_DIR")
-	info.Version = common.LoadParams("ORIGINAL_VERSION")
+	baseDir := strings.TrimSpace(common.LoadParamsWithoutPanic("BASE_DIR"))
+	if baseDir == "" {
+		baseDir = nodeconfig.DefaultInstallBase
+	}
+	version := strings.TrimSpace(common.LoadParamsWithoutPanic("ORIGINAL_VERSION"))
+	if version == "" {
+		version = "v2.0.0"
+	}
+	info.BaseDir = baseDir
+	info.Version = version
 	info.Scope = "master"
 	global.IsMaster = true
+
+	if cfg, err := nodeconfig.Load(); err == nil && cfg != nil &&
+		(strings.EqualFold(cfg.Scope, "node") || strings.EqualFold(cfg.Scope, "slave")) {
+		global.IsMaster = false
+		info.Scope = "node"
+		if strings.TrimSpace(cfg.BaseDir) != "" {
+			info.BaseDir = strings.TrimSpace(cfg.BaseDir)
+		}
+		if strings.TrimSpace(cfg.Version) != "" {
+			info.Version = strings.TrimSpace(cfg.Version)
+		}
+		if cfg.Port > 0 {
+			info.NodePort = cfg.Port
+		} else {
+			info.NodePort = nodeconfig.DefaultAgentPort
+		}
+	}
 	return info, nil
 }
 
@@ -116,6 +142,12 @@ func loadTransportProxyFromDB(db *gorm.DB) func(*http.Request) (*url.URL, error)
 }
 
 func (m *multiNodeHelper) ValidateCertificate(c *gin.Context) bool {
+	if global.IsMaster {
+		return true
+	}
+	if c == nil || c.Request == nil || c.Request.TLS == nil {
+		return false
+	}
 	return true
 }
 

@@ -40,7 +40,7 @@
 
         <div class="zhi-topbar-right">
             <el-popover
-                v-if="isXpackOrEE"
+                v-if="isAdmin"
                 v-model:visible="popoverVisible"
                 placement="bottom-end"
                 :show-arrow="false"
@@ -60,7 +60,7 @@
                 <div class="zhi-node-menu" v-loading="loading || switchingNode">
                     <div class="zhi-node-menu-item" @click="openNodeDashboard">
                         <SvgIcon class="icon" iconName="p-gailan1" />
-                        <span>{{ $t('xpack.node.multiOverview') }}</span>
+                        <span>{{ $t('menu.node') }}</span>
                     </div>
                     <template v-if="showNodes()">
                         <div class="zhi-node-divider" />
@@ -336,7 +336,7 @@ const handleFavoriteChange = async () => {
 const loadNodes = async () => {
     loading.value = true;
     nodes.value = [];
-    if (!isXpackOrEE.value) {
+    if (!isAdmin.value) {
         changeToLocal();
         loading.value = false;
         return;
@@ -396,10 +396,6 @@ const changeNode = async (command: string) => {
                     MsgError(i18n.global.t('xpack.node.nodeUnhealthyHelper'));
                     return;
                 }
-                if (menuStore.systemVersion != item.version) {
-                    MsgError(i18n.global.t('setting.versionNotSame'));
-                    return;
-                }
                 await loadGlobalSetting(command);
                 localStorage.removeItem('dashboardCache');
                 localStorage.removeItem('upgradeChecked');
@@ -425,7 +421,7 @@ const changeNode = async (command: string) => {
     }
 };
 
-const showNodes = () => nodes.value.length > 0 && isXpackOrEE.value;
+const showNodes = () => nodes.value.length > 0 && isAdmin.value;
 
 const checkTask = async () => {
     try {
@@ -438,6 +434,10 @@ bus.on('refreshTask', () => {
     checkTask();
 });
 
+bus.on('refreshNodes', () => {
+    loadNodes();
+});
+
 const openTask = () => {
     emit('openTask');
 };
@@ -448,7 +448,7 @@ const openTerminalDock = () => {
 
 const openNodeDashboard = () => {
     popoverVisible.value = false;
-    routerToNameWithQuery('NodeDashboard', { uncached: 'true' });
+    router.push('/nodes');
 };
 
 const applyThemeMode = async (mode: 'light' | 'dark' | 'auto') => {

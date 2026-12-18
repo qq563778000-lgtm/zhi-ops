@@ -38,6 +38,10 @@ function lang_name() {
 }
 
 NON_INTERACTIVE=false
+AGENT_ONLY=false
+CONFIG_AGENT_PORT="${ZHIOPS_AGENT_PORT:-}"
+CONFIG_AGENT_TOKEN="${ZHIOPS_AGENT_TOKEN:-}"
+CONFIG_AGENT_CA="${ZHIOPS_AGENT_CA:-}"
 CONFIG_LANG="${ZHIOPS_LANG:-${PANEL_LANG:-}}"
 CONFIG_INSTALL_DIR="${ZHIOPS_INSTALL_DIR:-${PANEL_INSTALL_DIR:-}}"
 CONFIG_PORT="${ZHIOPS_PORT:-${PANEL_PORT:-}}"
@@ -66,6 +70,10 @@ Options:
                                     Choose built-in Docker when available or online Docker.
   --configure-accelerator <y|n>     Choose whether to configure Docker registry mirrors (non-interactive default: n).
   --replace-daemon-json <y|n>       Choose whether to replace existing Docker daemon.json (non-interactive default: n).
+  --agent-only                      Install only zhiops-agent for remote node management.
+  --agent-port <port>               Set zhiops-agent HTTPS port in agent-only mode (default: 9999).
+  --agent-token <token>             Set access token in agent-only mode (auto-generated if omitted).
+  --agent-ca <path>                 Optional mTLS client CA cert PEM path in agent-only mode.
   -h, --help                        Show this help.
 
 Environment variables:
@@ -107,11 +115,41 @@ function parse_args() {
     if is_true "${ZHIOPS_NON_INTERACTIVE:-${PANEL_NON_INTERACTIVE:-}}"; then
         NON_INTERACTIVE=true
     fi
+    if is_true "${ZHIOPS_AGENT_ONLY:-}"; then
+        AGENT_ONLY=true
+    fi
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --non-interactive|-y)
                 NON_INTERACTIVE=true
+                ;;
+            --agent-only)
+                AGENT_ONLY=true
+                ;;
+            --agent-port)
+                require_arg "$1" "$2"
+                CONFIG_AGENT_PORT="$2"
+                shift
+                ;;
+            --agent-port=*)
+                CONFIG_AGENT_PORT="${1#*=}"
+                ;;
+            --agent-token)
+                require_arg "$1" "$2"
+                CONFIG_AGENT_TOKEN="$2"
+                shift
+                ;;
+            --agent-token=*)
+                CONFIG_AGENT_TOKEN="${1#*=}"
+                ;;
+            --agent-ca)
+                require_arg "$1" "$2"
+                CONFIG_AGENT_CA="$2"
+                shift
+                ;;
+            --agent-ca=*)
+                CONFIG_AGENT_CA="${1#*=}"
                 ;;
             --lang)
                 require_arg "$1" "$2"
@@ -1064,10 +1102,12 @@ function Set_Password() {
 }
 
 init_configure() {
-    cp ./zhiops-core /usr/local/bin && chmod +x /usr/local/bin/zhiops-core
-    rm -f /usr/bin/zhiops /usr/bin/zhiops-core
-    ln -s /usr/local/bin/zhiops-core /usr/bin/zhiops >/dev/null 2>&1
-    ln -s /usr/local/bin/zhiops-core /usr/bin/zhiops-core >/dev/null 2>&1
+    if [[ "$AGENT_ONLY" != true ]]; then
+        cp ./zhiops-core /usr/local/bin && chmod +x /usr/local/bin/zhiops-core
+        rm -f /usr/bin/zhiops /usr/bin/zhiops-core
+        ln -s /usr/local/bin/zhiops-core /usr/bin/zhiops >/dev/null 2>&1
+        ln -s /usr/local/bin/zhiops-core /usr/bin/zhiops-core >/dev/null 2>&1
+    fi
 
     cp ./zhiops-agent /usr/local/bin && chmod +x /usr/local/bin/zhiops-agent
     rm -f /usr/bin/zhiops-agent
@@ -1104,6 +1144,17 @@ init_configure() {
     rm -f /usr/bin/zhictl
     ln -s /usr/local/bin/zhictl /usr/bin/zhictl >/dev/null 2>&1
 
+    if [[ "$AGENT_ONLY" == true ]]; then
+        AGENT_ENABLE_ARGS=(node enable --port "$PANEL_PORT" --base-dir "$PANEL_BASE_DIR" --version "$PANEL_VERSION")
+        if [[ -n "$CONFIG_AGENT_TOKEN" ]]; then
+            AGENT_ENABLE_ARGS+=(--token "$CONFIG_AGENT_TOKEN")
+        fi
+        if [[ -n "$CONFIG_AGENT_CA" ]]; then
+            AGENT_ENABLE_ARGS+=(--ca "$CONFIG_AGENT_CA")
+        fi
+        /usr/local/bin/zhiops-agent "${AGENT_ENABLE_ARGS[@]}" | tee -a "${LOG_FILE}"
+    fi
+
     if [ -d "$RUN_BASE_DIR/geo" ]; then
         rm -rf "$RUN_BASE_DIR/geo"
     fi
@@ -1120,38 +1171,51 @@ init_configure() {
 install_and_configure() {
     if command -v systemctl &>/dev/null; then
         init_configure
-        cp ./initscript/zhiops-core.service /etc/systemd/system
+        if [[ "$AGENT_ONLY" != true ]]; then
+            cp ./initscript/zhiops-core.service /etc/systemd/system
+            systemctl enable zhiops-core.service
+        fi
         cp ./initscript/zhiops-agent.service /etc/systemd/system
-        systemctl enable zhiops-agent.service; systemctl enable zhiops-core.service; systemctl daemon-reload 2>&1 | tee -a "${LOG_FILE}"
+        systemctl enable zhiops-agent.service; systemctl daemon-reload 2>&1 | tee -a "${LOG_FILE}"
         log "$TXT_START_PANEL_SERVICE"
-        systemctl start zhiops-core | tee -a "${LOG_FILE}"
+        if [[ "$AGENT_ONLY" != true ]]; then
+            systemctl start zhiops-core | tee -a "${LOG_FILE}"
+        fi
         systemctl start zhiops-agent | tee -a "${LOG_FILE}"
     else
         mkdir -p /usr/local/bin
         init_configure
         if [ -f /etc/rc.common ]; then
-            cp ./initscript/zhiops-core.procd /etc/init.d/zhiops-core
+            if [[ "$AGENT_ONLY" != true ]]; then
+                cp ./initscript/zhiops-core.procd /etc/init.d/zhiops-core
+                chmod +x /etc/init.d/zhiops-core
+                /etc/init.d/zhiops-core enable | tee -a "${LOG_FILE}"
+            fi
             cp ./initscript/zhiops-agent.procd /etc/init.d/zhiops-agent
-            chmod +x /etc/init.d/zhiops-core
             chmod +x /etc/init.d/zhiops-agent
-            /etc/init.d/zhiops-core enable | tee -a "${LOG_FILE}"
             /etc/init.d/zhiops-agent enable | tee -a "${LOG_FILE}"
         elif [ -f /sbin/openrc-run ]; then
-            cp ./initscript/zhiops-core.openrc /etc/init.d/zhiops-core
+            if [[ "$AGENT_ONLY" != true ]]; then
+                cp ./initscript/zhiops-core.openrc /etc/init.d/zhiops-core
+                chmod +x /etc/init.d/zhiops-core
+                rc-update add zhiops-core default 2>&1 | tee -a "${LOG_FILE}"
+            fi
             cp ./initscript/zhiops-agent.openrc /etc/init.d/zhiops-agent
-            chmod +x /etc/init.d/zhiops-core
             chmod +x /etc/init.d/zhiops-agent
-            rc-update add zhiops-core default 2>&1 | tee -a "${LOG_FILE}"
             rc-update add zhiops-agent default 2>&1 | tee -a "${LOG_FILE}"
         else
-            cp ./initscript/zhiops-core.init /etc/init.d/zhiops-core
+            if [[ "$AGENT_ONLY" != true ]]; then
+                cp ./initscript/zhiops-core.init /etc/init.d/zhiops-core
+                chmod +x /etc/init.d/zhiops-core
+                /etc/init.d/zhiops-core enable | tee -a "${LOG_FILE}"
+            fi
             cp ./initscript/zhiops-agent.init /etc/init.d/zhiops-agent
-            chmod +x /etc/init.d/zhiops-core
             chmod +x /etc/init.d/zhiops-agent
-            /etc/init.d/zhiops-core enable | tee -a "${LOG_FILE}"
             /etc/init.d/zhiops-agent enable | tee -a "${LOG_FILE}"
         fi
-        /etc/init.d/zhiops-core start | tee -a "${LOG_FILE}"
+        if [[ "$AGENT_ONLY" != true ]]; then
+            /etc/init.d/zhiops-core start | tee -a "${LOG_FILE}"
+        fi
         /etc/init.d/zhiops-agent start | tee -a "${LOG_FILE}"
     fi
 }
@@ -1171,25 +1235,46 @@ function Init_Panel() {
 
     for attempt in $(seq 1 $MAX_ATTEMPTS); do
         if command -v systemctl >/dev/null 2>&1; then
-            core_status=$(systemctl status zhiops-core 2>&1 | grep Active)
             agent_status=$(systemctl status zhiops-agent 2>&1 | grep Active)
-            if [[ "$core_status" == *running* && "$agent_status" == *running* ]]; then
-                log "$TXT_PANEL_SERVICE_START_SUCCESS"
-                break
+            if [[ "$AGENT_ONLY" == true ]]; then
+                if [[ "$agent_status" == *running* ]]; then
+                    log "$TXT_PANEL_SERVICE_START_SUCCESS"
+                    break
+                fi
+            else
+                core_status=$(systemctl status zhiops-core 2>&1 | grep Active)
+                if [[ "$core_status" == *running* && "$agent_status" == *running* ]]; then
+                    log "$TXT_PANEL_SERVICE_START_SUCCESS"
+                    break
+                fi
             fi
         elif command -v opkg >/dev/null 2>&1; then
-            core_status=$(/etc/init.d/zhiops-core status 2>&1)
             agent_status=$(/etc/init.d/zhiops-agent status 2>&1)
-            if [[ "$core_status" == *running* && "$agent_status" == *running* ]]; then
-                log "$TXT_PANEL_SERVICE_START_SUCCESS"
-                break
+            if [[ "$AGENT_ONLY" == true ]]; then
+                if [[ "$agent_status" == *running* ]]; then
+                    log "$TXT_PANEL_SERVICE_START_SUCCESS"
+                    break
+                fi
+            else
+                core_status=$(/etc/init.d/zhiops-core status 2>&1)
+                if [[ "$core_status" == *running* && "$agent_status" == *running* ]]; then
+                    log "$TXT_PANEL_SERVICE_START_SUCCESS"
+                    break
+                fi
             fi
         else
-            core_status=$(service zhiops-core status >/dev/null 2>&1 && echo active || echo inactive)
             agent_status=$(service zhiops-agent status >/dev/null 2>&1 && echo active || echo inactive)
-            if [[ "$core_status" == "active" && "$agent_status" == "active" ]]; then
-                log "$TXT_PANEL_SERVICE_START_SUCCESS"
-                break
+            if [[ "$AGENT_ONLY" == true ]]; then
+                if [[ "$agent_status" == "active" ]]; then
+                    log "$TXT_PANEL_SERVICE_START_SUCCESS"
+                    break
+                fi
+            else
+                core_status=$(service zhiops-core status >/dev/null 2>&1 && echo active || echo inactive)
+                if [[ "$core_status" == "active" && "$agent_status" == "active" ]]; then
+                    log "$TXT_PANEL_SERVICE_START_SUCCESS"
+                    break
+                fi
             fi
         fi
 
@@ -1248,7 +1333,7 @@ function Check_Ready() {
         i=$((i + 1))
     done
 
-    if [ ! -e /etc/zhiops/agent.sock ]; then
+    if [[ "$AGENT_ONLY" != true ]] && [ ! -e /etc/zhiops/agent.sock ]; then
         /usr/local/bin/zhictl restart >/dev/null 2>&1
     fi
 
@@ -1258,6 +1343,18 @@ function Check_Ready() {
 }
 
 function Show_Result() {
+    if [[ "$AGENT_ONLY" == true ]]; then
+        log ""
+        log "$TXT_THANK_YOU_WAITING"
+        log ""
+        log "ZhiOps Agent (Node Mode) is ready:"
+        log "  Listen Address: https://${PUBLIC_IP}:${PANEL_PORT} / https://${LOCAL_IP}:${PANEL_PORT}"
+        /usr/local/bin/zhiops-agent node status 2>/dev/null || true
+        log ""
+        log "$TXT_OPEN_PORT_SECURITY_GROUP $PANEL_PORT"
+        log "================================================================"
+        return
+    fi
     log ""
     log "$TXT_THANK_YOU_WAITING"
     log ""
@@ -1285,6 +1382,20 @@ function main() {
     Prepare_System
     Set_Dir
     Install_Docker
+    if [[ "$AGENT_ONLY" == true ]]; then
+        if [[ -n "$CONFIG_AGENT_PORT" ]]; then
+            CONFIG_PORT="$CONFIG_AGENT_PORT"
+        elif [[ -z "$CONFIG_PORT" ]]; then
+            CONFIG_PORT="9999"
+        fi
+        Set_Port
+        Set_Firewall
+        Init_Panel
+        Get_Ip
+        Check_Ready
+        Show_Result
+        return
+    fi
     Set_Port
     Set_Firewall
     Set_Entrance

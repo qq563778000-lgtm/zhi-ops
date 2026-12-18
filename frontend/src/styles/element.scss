@@ -131,7 +131,10 @@ html {
 .el-button {
     border-radius: 7px;
     font-weight: 500;
-    transition: all 0.16s ease;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .el-input__wrapper,
@@ -273,8 +276,7 @@ html {
 }
 
 .el-overlay {
-    backdrop-filter: blur(4px);
-    background-color: rgba(9, 13, 22, 0.56);
+    background-color: rgba(9, 13, 22, 0.62);
 }
 
 .el-drawer {

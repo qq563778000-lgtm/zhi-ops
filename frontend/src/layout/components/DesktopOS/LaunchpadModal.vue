@@ -55,33 +55,25 @@
                                 :class="{ 'has-active-badge': isPinned(app.id) || isOnDesktop(app.id) }"
                                 @click.stop
                             >
-                                <el-tooltip
-                                    :content="isOnDesktop(app.id) ? $t('os.removeFromDesktop') : $t('os.showOnDesktop')"
-                                    placement="top"
+                                <button
+                                    type="button"
+                                    class="os-lp-badge-btn"
+                                    :class="{ 'is-on-desktop': isOnDesktop(app.id) }"
+                                    :title="isOnDesktop(app.id) ? $t('os.removeFromDesktop') : $t('os.showOnDesktop')"
+                                    @click="toggleDesktop(app.id)"
                                 >
-                                    <button
-                                        type="button"
-                                        class="os-lp-badge-btn"
-                                        :class="{ 'is-on-desktop': isOnDesktop(app.id) }"
-                                        @click="toggleDesktop(app.id)"
-                                    >
-                                        <el-icon><Monitor /></el-icon>
-                                    </button>
-                                </el-tooltip>
+                                    <el-icon><Monitor /></el-icon>
+                                </button>
 
-                                <el-tooltip
-                                    :content="isPinned(app.id) ? $t('os.unpinFromDock') : $t('os.pinToDock')"
-                                    placement="top"
+                                <button
+                                    type="button"
+                                    class="os-lp-badge-btn"
+                                    :class="{ 'is-pinned': isPinned(app.id) }"
+                                    :title="isPinned(app.id) ? $t('os.unpinFromDock') : $t('os.pinToDock')"
+                                    @click="desktopStore.togglePinDock(app.id)"
                                 >
-                                    <button
-                                        type="button"
-                                        class="os-lp-badge-btn"
-                                        :class="{ 'is-pinned': isPinned(app.id) }"
-                                        @click="desktopStore.togglePinDock(app.id)"
-                                    >
-                                        ★
-                                    </button>
-                                </el-tooltip>
+                                    ★
+                                </button>
                             </div>
 
                             <OsAppIcon :icon-key="app.iconKey" :remote-icon="app.remoteIcon" size="xl" />
@@ -184,10 +176,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
     display: flex;
     justify-content: center;
     padding: 58px 24px 104px;
-    background: rgba(5, 9, 18, 0.91);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: rgba(5, 9, 18, 0.94);
     overflow-y: auto;
+    contain: layout style paint;
 }
 
 .os-launchpad-inner {

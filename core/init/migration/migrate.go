@@ -82,5 +82,6 @@ func coreMigrations() []*gormigrate.Migration {
 		migrations.AddDnsRecordMenu,
 		migrations.ApplyWhiteLabelDefaults,
 		migrations.AddEcosystemMenu,
+		migrations.AddNodeTable,
 	}
 }

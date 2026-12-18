@@ -53,6 +53,7 @@ export interface OSWindow {
     prevBounds?: { x: number; y: number; width: number; height: number };
     minimized: boolean;
     maximized: boolean;
+    fullscreen?: boolean;
     snapState: 'none' | 'left' | 'right';
     zIndex: number;
     reloadNonce: number;
@@ -392,13 +393,12 @@ export const CORE_DESKTOP_APPS: OSAppDef[] = [
     },
     {
         id: 'nodes',
-        titleKey: 'xpack.node.node',
-        path: '/xpack/node',
+        titleKey: 'menu.node',
+        path: '/nodes',
         iconKey: 'nodes',
         category: 'infra',
         defaultWidth: 1140,
         defaultHeight: 710,
-        xpackOnly: true,
         sourceType: 'core',
     },
 ];
@@ -416,6 +416,7 @@ export const DEFAULT_DESKTOP_IDS = [
     'databases',
     'monitor',
     'ai',
+    'nodes',
     'vm',
 ];
 
@@ -546,7 +547,10 @@ export const DesktopStore = defineStore('DesktopState', {
             return this.pinnedAppIds.map((id) => appMap.get(id)).filter((a): a is OSAppDef => Boolean(a));
         },
         hasMaximizedWindow(): boolean {
-            return this.windows.some((w) => !w.minimized && w.maximized);
+            return this.windows.some((w) => !w.minimized && (w.maximized || Boolean(w.fullscreen)));
+        },
+        hasFullscreenWindow(): boolean {
+            return this.windows.some((w) => !w.minimized && Boolean(w.fullscreen));
         },
     },
     actions: {
@@ -706,6 +710,7 @@ export const DesktopStore = defineStore('DesktopState', {
                 height,
                 minimized: false,
                 maximized: isSmall,
+                fullscreen: false,
                 snapState: 'none',
                 zIndex: nextZ,
                 reloadNonce: 0,
@@ -788,6 +793,7 @@ export const DesktopStore = defineStore('DesktopState', {
             const win = this.windows.find((w) => w.id === id);
             if (!win) return;
             this.focusWindow(id);
+            win.fullscreen = false;
             if (win.maximized) {
                 win.maximized = false;
                 win.snapState = 'none';
@@ -806,10 +812,32 @@ export const DesktopStore = defineStore('DesktopState', {
                 win.snapState = 'none';
             }
         },
+        toggleFullscreen(id: string) {
+            const win = this.windows.find((w) => w.id === id);
+            if (!win) return;
+            this.focusWindow(id);
+            if (win.fullscreen) {
+                win.fullscreen = false;
+                if (!win.maximized && win.prevBounds) {
+                    win.x = win.prevBounds.x;
+                    win.y = win.prevBounds.y;
+                    win.width = win.prevBounds.width;
+                    win.height = win.prevBounds.height;
+                    win.prevBounds = undefined;
+                }
+                return;
+            }
+            if (!win.maximized && win.snapState === 'none') {
+                win.prevBounds = { x: win.x, y: win.y, width: win.width, height: win.height };
+            }
+            win.fullscreen = true;
+            win.snapState = 'none';
+        },
         snapWindow(id: string, side: 'left' | 'right') {
             const win = this.windows.find((w) => w.id === id);
             if (!win || typeof window === 'undefined') return;
             this.focusWindow(id);
+            win.fullscreen = false;
             if (win.snapState === side) {
                 win.snapState = 'none';
                 win.maximized = false;

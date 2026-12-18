@@ -5,6 +5,7 @@
         :class="{
             'is-active': isActive,
             'is-maximized': win.maximized,
+            'is-fullscreen': Boolean(win.fullscreen),
             'is-snapped': win.snapState !== 'none',
             'is-interacting': interacting,
             'is-dragging': dragState.active,
@@ -13,8 +14,24 @@
         :style="windowStyle"
         @mousedown="desktopStore.focusWindow(win.id)"
     >
+        <button
+            v-if="win.fullscreen"
+            type="button"
+            class="os-fullscreen-exit"
+            :title="$t('commons.button.quitFullscreen')"
+            @click.stop="desktopStore.toggleFullscreen(win.id)"
+        >
+            <el-icon><Close /></el-icon>
+            <span>{{ $t('commons.button.quitFullscreen') }}</span>
+        </button>
+
         <!-- Titlebar -->
-        <header class="os-win-titlebar" @mousedown="startDrag" @dblclick="desktopStore.toggleMaximize(win.id)">
+        <header
+            v-show="!win.fullscreen"
+            class="os-win-titlebar"
+            @mousedown="startDrag"
+            @dblclick="desktopStore.toggleMaximize(win.id)"
+        >
             <div class="os-win-controls" @mousedown.stop>
                 <button
                     type="button"
@@ -74,6 +91,19 @@
                         </svg>
                     </button>
                 </el-tooltip>
+                <el-tooltip
+                    :content="win.fullscreen ? $t('commons.button.quitFullscreen') : $t('commons.button.fullscreen')"
+                    placement="bottom"
+                >
+                    <button
+                        type="button"
+                        class="os-win-btn"
+                        :class="{ 'is-on': Boolean(win.fullscreen) }"
+                        @click="desktopStore.toggleFullscreen(win.id)"
+                    >
+                        <el-icon><FullScreen /></el-icon>
+                    </button>
+                </el-tooltip>
                 <el-tooltip :content="$t('commons.button.refresh')" placement="bottom">
                     <button type="button" class="os-win-btn" @click="reloadIframe">
                         <el-icon><RefreshRight /></el-icon>
@@ -105,7 +135,7 @@
         </div>
 
         <!-- 8-way resize handles when not maximized -->
-        <template v-if="!win.maximized">
+        <template v-if="!win.maximized && !win.fullscreen">
             <div class="os-resize n" @mousedown.stop="startResize('n', $event)" />
             <div class="os-resize s" @mousedown.stop="startResize('s', $event)" />
             <div class="os-resize e" @mousedown.stop="startResize('e', $event)" />
@@ -119,8 +149,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref } from 'vue';
-import { RefreshRight, TopRight } from '@element-plus/icons-vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { Close, FullScreen, RefreshRight, TopRight } from '@element-plus/icons-vue';
 import { DesktopStore, type OSWindow } from '@/store/modules/desktop';
 import { stripOsWindowQuery } from '@/utils/os-bridge';
 import OsAppIcon from './OsAppIcon.vue';
@@ -155,12 +185,21 @@ const resizeState = reactive({
 });
 
 const windowStyle = computed(() => {
+    if (props.win.fullscreen) {
+        return {
+            left: '0px',
+            top: '0px',
+            width: '100vw',
+            height: '100dvh',
+            zIndex: Math.max(props.win.zIndex, 420),
+        };
+    }
     if (props.win.maximized) {
         return {
             left: '0px',
             top: '36px',
             width: '100vw',
-            height: 'calc(100dvh - 36px - 90px)',
+            height: 'calc(100dvh - 36px)',
             zIndex: props.win.zIndex,
         };
     }
@@ -211,7 +250,7 @@ const setInteracting = (val: boolean) => {
 };
 
 const startDrag = (e: MouseEvent) => {
-    if (e.button !== 0 || props.win.maximized) return;
+    if (e.button !== 0 || props.win.maximized || props.win.fullscreen) return;
     desktopStore.focusWindow(props.win.id);
     const startX = e.clientX;
     const startY = e.clientY;
@@ -364,7 +403,18 @@ const startResize = (dir: ResizeDir, e: MouseEvent) => {
     cleanupFn = onUp;
 };
 
+const onEscapeFullscreen = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && props.win.fullscreen && props.isActive) {
+        desktopStore.toggleFullscreen(props.win.id);
+    }
+};
+
+onMounted(() => {
+    window.addEventListener('keydown', onEscapeFullscreen);
+});
+
 onBeforeUnmount(() => {
+    window.removeEventListener('keydown', onEscapeFullscreen);
     cancelPendingRaf();
     cleanupFn?.();
 });
@@ -390,10 +440,14 @@ onBeforeUnmount(() => {
             0 0 0 1px rgba(20, 184, 166, 0.16);
     }
 
-    &.is-maximized {
+    &.is-maximized,
+    &.is-fullscreen {
         border-radius: 0;
-        border-left: none;
-        border-right: none;
+        border: none;
+    }
+
+    &.is-fullscreen {
+        box-shadow: none;
     }
 
     &.is-interacting {
@@ -434,6 +488,34 @@ html:not(.dark) .os-window {
     --os-titlebar-muted: #64748b;
 }
 
+.os-fullscreen-exit {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    z-index: 30;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(15, 23, 42, 0.72);
+    color: #f8fafc;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    opacity: 0.45;
+    transition:
+        opacity 0.16s ease,
+        background-color 0.16s ease;
+
+    &:hover {
+        opacity: 1;
+        background: rgba(15, 23, 42, 0.92);
+    }
+}
+
 .os-win-titlebar {
     height: 40px;
     flex-shrink: 0;
@@ -443,8 +525,6 @@ html:not(.dark) .os-window {
     padding: 0 12px;
     gap: 10px;
     background: var(--os-titlebar-bg);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--os-window-border);
     cursor: grab;
     user-select: none;

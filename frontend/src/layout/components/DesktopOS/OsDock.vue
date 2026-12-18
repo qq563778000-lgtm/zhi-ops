@@ -1,5 +1,15 @@
 <template>
-    <div class="os-dock-wrap" @click="closeMenu">
+    <div
+        v-if="desktopStore.hasMaximizedWindow && !desktopStore.hasFullscreenWindow && isDockAutoHidden"
+        class="os-dock-hotzone"
+        @mouseenter="dockHovered = true"
+    />
+    <div
+        class="os-dock-wrap"
+        :class="{ 'is-auto-hidden': isDockAutoHidden }"
+        @click="closeMenu"
+        @mouseleave="dockHovered = false"
+    >
         <nav class="os-dock" aria-label="Application Dock">
             <!-- Launchpad -->
             <el-tooltip :content="$t('os.launchpad')" placement="top" :offset="10">
@@ -238,6 +248,14 @@ import OsAppIcon from './OsAppIcon.vue';
 const desktopStore = DesktopStore();
 const addPopoverVisible = ref(false);
 const dockSearch = ref('');
+const dockHovered = ref(false);
+
+const isDockAutoHidden = computed(
+    () =>
+        (desktopStore.hasMaximizedWindow || desktopStore.hasFullscreenWindow) &&
+        !dockHovered.value &&
+        !addPopoverVisible.value,
+);
 
 const dockPinnedIdSet = computed(() => new Set(desktopStore.dockPinnedApps.map((a) => a.id)));
 
@@ -400,6 +418,15 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
+.os-dock-hotzone {
+    position: fixed;
+    left: 15%;
+    right: 15%;
+    bottom: 0;
+    height: 6px;
+    z-index: 259;
+}
+
 .os-dock-wrap {
     position: fixed;
     left: 0;
@@ -410,6 +437,18 @@ onBeforeUnmount(() => {
     justify-content: center;
     pointer-events: none;
     padding: 0 12px;
+    transition:
+        transform 0.18s ease,
+        opacity 0.18s ease;
+
+    &.is-auto-hidden {
+        transform: translateY(calc(100% + 22px));
+        opacity: 0;
+
+        .os-dock {
+            pointer-events: none;
+        }
+    }
 }
 
 .os-dock {
@@ -423,13 +462,11 @@ onBeforeUnmount(() => {
     scrollbar-width: none;
     padding: 14px 14px 6px;
     border-radius: 20px;
-    background: rgba(15, 23, 42, 0.72);
+    background: rgba(15, 23, 42, 0.9);
     border: 1px solid rgba(255, 255, 255, 0.16);
     box-shadow:
         0 12px 28px -8px rgba(2, 6, 23, 0.48),
         inset 0 1px 0 rgba(255, 255, 255, 0.14);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
     contain: layout style;
 
     &::-webkit-scrollbar {
@@ -438,7 +475,7 @@ onBeforeUnmount(() => {
 }
 
 html:not(.dark) .os-dock {
-    background: rgba(255, 255, 255, 0.78);
+    background: rgba(255, 255, 255, 0.94);
     border-color: rgba(15, 23, 42, 0.12);
     box-shadow:
         0 12px 28px -8px rgba(15, 23, 42, 0.2),

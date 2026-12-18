@@ -117,10 +117,24 @@ function require_core_agent_or_all() {
     exit 1
 }
 
+function _installed_services() {
+    local svcs=()
+    if [[ -x "/usr/local/bin/zhiops-core" || -f "/etc/systemd/system/zhiops-core.service" || -f "/etc/init.d/zhiops-core" ]]; then
+        svcs+=(core)
+    fi
+    if [[ -x "/usr/local/bin/zhiops-agent" || -f "/etc/systemd/system/zhiops-agent.service" || -f "/etc/init.d/zhiops-agent" ]]; then
+        svcs+=(agent)
+    fi
+    if [[ ${#svcs[@]} -eq 0 ]]; then
+        svcs=(core agent)
+    fi
+    echo "${svcs[@]}"
+}
+
 function status() {
     print_centered_title "$TXT_PANEL_SERVICE_STATUS" 60 "-" "$BLUE"
     if [[ -z "$target" ]] || [[ "$target" == "all" ]]; then
-        for svc in core agent; do
+        for svc in $(_installed_services); do
             _service_cmd "zhiops-$svc" "status" \
                 "🟢[OK]$TXT_PANEL_GEN_SERVICE_NAME${svc^}: $TXT_PANEL_GEN_STATUS_RUNNING" \
                 "🔴[FAIL]$TXT_PANEL_GEN_SERVICE_NAME${svc^}: $TXT_PANEL_GEN_STATUS_STOPPED"
@@ -143,7 +157,7 @@ function status() {
 function start() {
     print_centered_title "$TXT_PANEL_SERVICE_START" 60 "-" "$BLUE"
     if [[ -z "$target" ]] || [[ "$target" == "all" ]]; then
-        for svc in core agent; do
+        for svc in $(_installed_services); do
             _service_cmd "zhiops-$svc" "start" \
                 "🟢[OK]$TXT_PANEL_GEN_START $TXT_PANEL_GEN_SERVICE_NAME${svc^}: $TXT_SUCCESSFULLY_MESSAGE" \
                 "🔴[FAIL]$TXT_PANEL_GEN_START $TXT_PANEL_GEN_SERVICE_NAME${svc^}: $TXT_FAIELD_MESSAGE"
@@ -167,7 +181,7 @@ function stop() {
     print_centered_title "$TXT_PANEL_SERVICE_STOP" 60 "=" "$RED"
     check_root
     if [[ -z "$target" ]] || [[ "$target" == "all" ]]; then
-        for svc in core agent; do
+        for svc in $(_installed_services); do
             _service_cmd "zhiops-$svc" "stop" \
                 "🟢[OK]$TXT_PANEL_GEN_STOP $TXT_PANEL_GEN_SERVICE_NAME${svc^}: $TXT_SUCCESSFULLY_MESSAGE" \
                 "🔴[FAIL]$TXT_PANEL_GEN_STOP $TXT_PANEL_GEN_SERVICE_NAME${svc^}: $TXT_FAIELD_MESSAGE"
@@ -184,7 +198,7 @@ function restart() {
     print_centered_title "$TXT_PANEL_SERVICE_RESTART" 60 "+" "$YELLOW"
     check_root
     if [[ -z "$target" ]] || [[ "$target" == "all" ]]; then
-        for svc in core agent; do
+        for svc in $(_installed_services); do
             _service_cmd "zhiops-$svc" "restart" \
                 "🟢[OK]$TXT_PANEL_GEN_RESTART $TXT_PANEL_GEN_SERVICE_NAME${svc^}: $TXT_SUCCESSFULLY_MESSAGE" \
                 "🔴[FAIL]$TXT_PANEL_GEN_RESTART $TXT_PANEL_GEN_SERVICE_NAME${svc^}: $TXT_FAIELD_MESSAGE"
@@ -400,6 +414,11 @@ function app() {
     zhiops -l "$LANGUAGE" app "$target" "${extra_args[@]}"
 }
 
+function node() {
+    check_root
+    zhiops-agent node "$target" "${extra_args[@]}"
+}
+
 function main() {
     case "${action}" in
         status)
@@ -413,6 +432,9 @@ function main() {
             ;;
         restart)
             restart
+            ;;
+        node)
+            node
             ;;
         restore)
             restore

@@ -31,6 +31,7 @@ import (
 	"github.com/qq563778000-lgtm/zhi-ops/agent/init/viper"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/encrypt"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/files"
+	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/nodeconfig"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/re"
 )
 
@@ -143,37 +144,91 @@ func Start() {
 		_ = server.Serve(listener)
 		return
 	} else {
-		server.Addr = fmt.Sprintf("0.0.0.0:%s", global.CONF.Base.Port)
+		port := global.CONF.Base.Port
+		if port == "" {
+			port = fmt.Sprintf("%d", nodeconfig.DefaultAgentPort)
+		}
+		server.Addr = fmt.Sprintf("0.0.0.0:%s", port)
 		settingRepo := repo.NewISettingRepo()
-		certItem, err := settingRepo.Get(settingRepo.WithByKey("ServerCrt"))
-		if err != nil {
-			panic(err)
-		}
-		cert, _ := encrypt.StringDecrypt(certItem.Value)
-		keyItem, err := settingRepo.Get(settingRepo.WithByKey("ServerKey"))
-		if err != nil {
-			panic(err)
-		}
-		key, _ := encrypt.StringDecrypt(keyItem.Value)
-		tlsCert, err := tls.X509KeyPair([]byte(cert), []byte(key))
-		if err != nil {
-			fmt.Printf("failed to load X.509 key pair: %s\n", err)
-			return
+		nodeCfg, _ := nodeconfig.Load()
+
+		certPath := nodeconfig.DefaultServerCert
+		keyPath := nodeconfig.DefaultServerKey
+		caPath := nodeconfig.DefaultCACert
+		if nodeCfg != nil {
+			if nodeCfg.TLSCertPath != "" {
+				certPath = nodeCfg.TLSCertPath
+			}
+			if nodeCfg.TLSKeyPath != "" {
+				keyPath = nodeCfg.TLSKeyPath
+			}
+			if nodeCfg.CACertPath != "" {
+				caPath = nodeCfg.CACertPath
+			}
 		}
 
-		server.TLSConfig = &tls.Config{
+		certPEM, _ := os.ReadFile(certPath)
+		keyPEM, _ := os.ReadFile(keyPath)
+		if len(certPEM) == 0 || len(keyPEM) == 0 {
+			if crtVal, err := settingRepo.GetValueByKey("ServerCrt"); err == nil && len(crtVal) > 0 {
+				if dec, dErr := encrypt.StringDecrypt(crtVal); dErr == nil && len(dec) > 0 {
+					certPEM = []byte(dec)
+				}
+			}
+			if keyVal, err := settingRepo.GetValueByKey("ServerKey"); err == nil && len(keyVal) > 0 {
+				if dec, dErr := encrypt.StringDecrypt(keyVal); dErr == nil && len(dec) > 0 {
+					keyPEM = []byte(dec)
+				}
+			}
+		}
+
+		var fp string
+		if len(certPEM) == 0 || len(keyPEM) == 0 {
+			var gErr error
+			certPEM, keyPEM, fp, gErr = nodeconfig.EnsureTLSFiles(certPath, keyPath)
+			if gErr != nil {
+				panic(fmt.Errorf("failed to initialize node TLS files: %w", gErr))
+			}
+			if encCrt, err := encrypt.StringEncrypt(string(certPEM)); err == nil {
+				_ = settingRepo.UpdateOrCreate("ServerCrt", encCrt)
+			}
+			if encKey, err := encrypt.StringEncrypt(string(keyPEM)); err == nil {
+				_ = settingRepo.UpdateOrCreate("ServerKey", encKey)
+			}
+		} else {
+			fp, _ = nodeconfig.CertFingerprint(certPEM)
+		}
+
+		tlsCert, err := tls.X509KeyPair(certPEM, keyPEM)
+		if err != nil {
+			panic(fmt.Errorf("failed to load X.509 key pair: %w", err))
+		}
+
+		tlsCfg := &tls.Config{
+			MinVersion:   tls.VersionTLS12,
 			Certificates: []tls.Certificate{tlsCert},
-			ClientAuth:   tls.RequireAndVerifyClientCert,
+			ClientAuth:   tls.NoClientCert,
 		}
-		caItem, _ := settingRepo.GetValueByKey("RootCrt")
-		if len(caItem) != 0 {
+
+		caPEM, _ := os.ReadFile(caPath)
+		if len(caPEM) == 0 {
+			if caItem, _ := settingRepo.GetValueByKey("RootCrt"); len(caItem) != 0 {
+				if rootCrt, err := encrypt.StringDecrypt(caItem); err == nil && len(rootCrt) > 0 {
+					caPEM = []byte(rootCrt)
+				}
+			}
+		}
+		if len(caPEM) > 0 {
 			caCertPool := x509.NewCertPool()
-			rootCrt, _ := encrypt.StringDecrypt(caItem)
-			caCertPool.AppendCertsFromPEM([]byte(rootCrt))
-			server.TLSConfig.ClientCAs = caCertPool
+			if caCertPool.AppendCertsFromPEM(caPEM) {
+				tlsCfg.ClientCAs = caCertPool
+				tlsCfg.ClientAuth = tls.RequireAndVerifyClientCert
+			}
 		}
+		server.TLSConfig = tlsCfg
+
 		business.Init()
-		global.LOG.Infof("listen at https://0.0.0.0:%s", global.CONF.Base.Port)
+		global.LOG.Infof("node agent listening at https://0.0.0.0:%s (TLS fingerprint SHA256:%s, mTLS=%v)", port, fp, tlsCfg.ClientAuth == tls.RequireAndVerifyClientCert)
 		if err := server.ListenAndServeTLS("", ""); err != nil {
 			panic(err)
 		}

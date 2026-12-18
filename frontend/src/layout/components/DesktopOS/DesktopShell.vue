@@ -15,6 +15,7 @@
 
         <!-- Desktop Workspace (Icons + Widgets) -->
         <main
+            v-show="!desktopStore.hasMaximizedWindow && !desktopStore.hasFullscreenWindow"
             class="os-workspace"
             :class="{ 'is-dimmed': desktopStore.launchpadOpen }"
             @contextmenu.prevent="openDesktopContextMenu"
@@ -214,6 +215,7 @@ import { useGlobalStore } from '@/composables/useGlobalStore';
 import { MsgSuccess } from '@/utils/message';
 import { buildEcosystemDesktopApps } from '@/views/ecosystem/catalog';
 import i18n from '@/lang';
+import bus from '@/global/bus';
 import OsTopMenubar from './OsTopMenubar.vue';
 import DesktopWidgets from './DesktopWidgets.vue';
 import WindowHost from './WindowHost.vue';
@@ -433,6 +435,18 @@ const onBridgeMessage = (event: MessageEvent) => {
         loadEcosystemWebApps();
         return;
     }
+    if (data.type === 'zhiops:refresh-nodes') {
+        bus.emit('refreshNodes');
+        return;
+    }
+    if (data.type === 'zhiops:switch-node' && typeof data.node === 'string') {
+        globalStore.currentNode = data.node;
+        globalStore.currentNodeAddr = typeof data.addr === 'string' ? data.addr : '';
+        desktopStore.reloadAllWindows();
+        onNodeChanged();
+        bus.emit('refreshNodes');
+        return;
+    }
     if (data.type === OS_MSG.OPEN_CUSTOM_APP) {
         desktopStore.openCustomAppModal(null);
         return;
@@ -501,6 +515,7 @@ onBeforeUnmount(() => {
     position: absolute;
     inset: 0;
     z-index: 0;
+    contain: strict;
     transition: background 0.35s ease;
 }
 
@@ -509,6 +524,7 @@ onBeforeUnmount(() => {
     inset: 0;
     z-index: 1;
     pointer-events: none;
+    contain: strict;
     background: radial-gradient(circle at 50% 42%, transparent 55%, rgba(2, 6, 23, 0.36) 100%);
 }
 

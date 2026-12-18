@@ -94,6 +94,7 @@ func UpsertMenuByLabel(children []dto.ShowMenu, newMenu dto.ShowMenu, afterLabel
 func LoadMenus() string {
 	item := []dto.ShowMenu{
 		{ID: "1", Disabled: true, Title: "menu.home", IsShow: true, Label: "Home-Menu", Path: "/", Sort: 100},
+		{ID: "15", Disabled: false, Title: "menu.node", IsShow: true, Label: "Node-Menu", Path: "/nodes", Sort: 150},
 		{ID: "2", Disabled: true, Title: "menu.apps", IsShow: true, Label: "App-Menu", Path: "/apps/all", Sort: 200},
 		{ID: "14", Disabled: false, Title: "menu.ecosystem", IsShow: true, Label: "Ecosystem-Menu", Path: "/ecosystem", Sort: 250},
 		{ID: "3", Disabled: false, Title: "menu.aiTools", IsShow: true, Label: "AI-Menu", Path: "/ai/vllm/models", Sort: 300,
@@ -139,6 +140,7 @@ func LoadMenus() string {
 func MenuSort() []dto.MenuLabelSort {
 	var MenuLabelsWithSort = []dto.MenuLabelSort{
 		{Label: "Home-Menu", Sort: 100},
+		{Label: "Node-Menu", Sort: 150},
 		{Label: "App-Menu", Sort: 200},
 		{Label: "Ecosystem-Menu", Sort: 250},
 		{Label: "AI-Menu", Sort: 300},

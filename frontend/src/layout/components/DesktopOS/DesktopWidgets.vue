@@ -257,9 +257,10 @@ const fetchCurrent = async () => {
     } catch {}
 };
 
-const isPollingPaused = () => document.hidden || desktopStore.locked;
+const isPollingPaused = () =>
+    document.hidden || desktopStore.locked || desktopStore.hasMaximizedWindow || desktopStore.hasFullscreenWindow;
 
-const getPollDelay = () => (desktopStore.hasMaximizedWindow || desktopStore.launchpadOpen ? 15000 : 5000);
+const getPollDelay = () => (desktopStore.launchpadOpen ? 15000 : 5000);
 
 const clearPollTimer = () => {
     if (pollTimer !== undefined) {
@@ -297,7 +298,7 @@ watch(currentNode, () => {
 watch(
     () => [desktopStore.locked, desktopStore.hasMaximizedWindow, desktopStore.launchpadOpen] as const,
     ([locked, maximized, launchpadOpen], [prevLocked, prevMaximized, prevLaunchpad]) => {
-        if (locked) {
+        if (locked || maximized) {
             clearPollTimer();
             return;
         }
@@ -344,13 +345,11 @@ onBeforeUnmount(() => {
 .os-widget-card {
     border-radius: 16px;
     padding: 14px 15px;
-    background: rgba(10, 16, 29, 0.72);
+    background: rgba(10, 16, 29, 0.84);
     border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow:
         0 10px 24px -10px rgba(2, 6, 23, 0.42),
         inset 0 1px 0 rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
     contain: layout style paint;
     color: #f1f5f9;
     transition:

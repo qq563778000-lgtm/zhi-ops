@@ -1,22 +1,25 @@
 package middleware
 
 import (
-	"fmt"
+	"crypto/subtle"
 	"net"
 	"net/http"
+	"os"
 	"strings"
-	"time"
 
-	"github.com/qq563778000-lgtm/zhi-ops/agent/app/api/v2/helper"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/global"
-	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/cmd"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/mcpapi"
+	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/nodeconfig"
 	"github.com/qq563778000-lgtm/zhi-ops/agent/utils/xpack"
 	"github.com/gin-gonic/gin"
 )
 
 var loadNodeProxyID = func() (string, error) {
-	return cmd.NewCommandMgr(cmd.WithTimeout(20*time.Second)).RunWithStdout("cat", "/etc/zhiops/.nodeProxyID")
+	data, err := os.ReadFile(nodeconfig.DefaultTokenPath)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
 }
 
 func Certificate() gin.HandlerFunc {
@@ -29,23 +32,23 @@ func Certificate() gin.HandlerFunc {
 			CloseDirectly(c)
 			return
 		}
-		conn := c.Request.Header.Get("Connection")
-		mcpRequest, _ := mcpapi.Check(c.Request)
-		mcpTransport := mcpRequest || c.Request.URL.Path == mcpapi.CapabilitiesPath
-		if conn == "Upgrade" && !mcpTransport {
-			c.Next()
+
+		expectedToken, err := loadNodeProxyID()
+		expectedToken = strings.TrimSpace(expectedToken)
+		if err != nil || expectedToken == "" {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "message": "node token not configured"})
 			return
 		}
-		masterProxyID := c.Request.Header.Get("Proxy-Id")
-		proxyID, err := loadNodeProxyID()
-		if mcpTransport && (err != nil || strings.TrimSpace(proxyID) == "" || strings.TrimSpace(proxyID) != strings.TrimSpace(masterProxyID)) {
-			c.AbortWithStatus(http.StatusForbidden)
+
+		providedToken := strings.TrimSpace(c.Request.Header.Get("ZhiOps-Node-Token"))
+		if providedToken == "" {
+			providedToken = strings.TrimSpace(c.Request.Header.Get("Proxy-Id"))
+		}
+		if len(providedToken) == 0 || subtle.ConstantTimeCompare([]byte(expectedToken), []byte(providedToken)) != 1 {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"code": http.StatusUnauthorized, "message": "invalid node token"})
 			return
 		}
-		if err == nil && len(proxyID) != 0 && strings.TrimSpace(proxyID) != strings.TrimSpace(masterProxyID) {
-			helper.InternalServer(c, fmt.Errorf("err proxy id"))
-			return
-		}
+
 		c.Request = mcpapi.BindVerifiedNodeTransport(c.Request)
 		c.Next()
 	}
@@ -62,6 +65,8 @@ func CloseDirectly(c *gin.Context) {
 		c.AbortWithStatus(http.StatusForbidden)
 		return
 	}
-	_ = conn.(*net.TCPConn).SetLinger(0)
-	conn.Close()
+	if tcpConn, ok := conn.(*net.TCPConn); ok {
+		_ = tcpConn.SetLinger(0)
+	}
+	_ = conn.Close()
 }

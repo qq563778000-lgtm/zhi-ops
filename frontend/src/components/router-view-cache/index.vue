@@ -1,11 +1,6 @@
 <template>
     <router-view v-slot="{ Component, route }">
-        <transition
-            :appear="withTransition"
-            :css="withTransition"
-            :name="withTransition ? 'fade-transform' : undefined"
-            :mode="withTransition ? 'out-in' : undefined"
-        >
+        <transition :appear="false" :css="withTransition" :name="withTransition ? 'fade-transform' : undefined">
             <keep-alive :include="include">
                 <component
                     :is="getRouteWrapper(route.path, route.name)"
