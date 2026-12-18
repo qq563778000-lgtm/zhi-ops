@@ -1,6 +1,7 @@
 package helper
 
 import (
+	"bufio"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
@@ -57,14 +58,26 @@ func NewIMultiNodeProvider() *multiNodeHelper {
 	return &multiNodeHelper{}
 }
 
+type safeProxyWriter struct {
+	w gin.ResponseWriter
+}
+
+func (s *safeProxyWriter) Header() http.Header         { return s.w.Header() }
+func (s *safeProxyWriter) Write(b []byte) (int, error) { return s.w.Write(b) }
+func (s *safeProxyWriter) WriteHeader(code int)        { s.w.WriteHeader(code) }
+func (s *safeProxyWriter) Flush()                      { s.w.Flush() }
+func (s *safeProxyWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return s.w.Hijack()
+}
+
 func (m *multiNodeHelper) Proxy(c *gin.Context, currentNode string) {
 	if currentNode == "local" || currentNode == "" {
 		defer func() {
-			if err := recover(); err != nil && err != http.ErrAbortHandler {
+			if err := recover(); err != nil && err != http.ErrAbortHandler && global.LOG != nil {
 				global.LOG.Debug(err)
 			}
 		}()
-		proxy.LocalAgentProxy.ServeHTTP(c.Writer, c.Request)
+		proxy.LocalAgentProxy.ServeHTTP(&safeProxyWriter{w: c.Writer}, c.Request)
 		c.Abort()
 		return
 	}
@@ -87,11 +100,11 @@ func (m *multiNodeHelper) Proxy(c *gin.Context, currentNode string) {
 	}
 
 	defer func() {
-		if r := recover(); r != nil && r != http.ErrAbortHandler {
+		if r := recover(); r != nil && r != http.ErrAbortHandler && global.LOG != nil {
 			global.LOG.Debug(r)
 		}
 	}()
-	reverseProxy.ServeHTTP(c.Writer, c.Request)
+	reverseProxy.ServeHTTP(&safeProxyWriter{w: c.Writer}, c.Request)
 	c.Abort()
 }
 
