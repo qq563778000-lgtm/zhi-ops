@@ -26,6 +26,7 @@
 - **容器与编排管理**：完整支持 Docker 容器、镜像、网络、存储卷及 Docker Compose 编排管理，默认采用 `zhiops-network` 网络与 `ZhiOps-` 容器命名规范。
 - **数据库管理**：支持 MySQL / MariaDB、PostgreSQL、Redis、MongoDB 等常见数据库实例运维、账号权限及备份恢复。
 - **安全与防火墙**：内置 UFW / iptables / nftables / firewalld 防火墙规则编排（`ZHIOPS_*` / `NFT_ZHIOPS_*` 链管理）、端口转发、Fail2ban 与 ClamAV 安全巡检。
+- **多节点集中运维**：支持受控端仅安装 `zhiops-agent`，通过 TLS 加密（指纹锁定 / mTLS）+ Token 接入主控端，在顶栏一键切换操控节点。
 - **AI 与 MCP 能力**：支持本地大模型/智能体接入与标准化 MCP（Model Context Protocol）服务端点（`/ai/mcp/zhiops`）。
 
 ## 技术栈
@@ -86,6 +87,55 @@ zhictl status
 zhictl user-info
 zhictl restart all
 ```
+
+## 多节点管理与受控机接入
+
+ZhiOps 支持 **主控端（`zhiops-core` + `zhiops-agent`）+ 受控端（仅安装 `zhiops-agent`）** 的多节点架构，通信采用 **HTTPS（TLS >= 1.2）+ Token（`ZhiOps-Node-Token`）** 鉴权，并支持 SHA-256 证书指纹锁定或 CA/mTLS 双向认证。
+
+### 1. 在受控机仅安装 `zhiops-agent`
+
+解压发布包后，在受控机执行 `--agent-only` 安装（不安装 Web 控制台、核心数据库与面板账号）：
+
+```bash
+tar -xzf zhiops-<version>-linux-<arch>.tar.gz
+cd zhiops-<version>-linux-<arch>
+sudo bash install.sh --agent-only --agent-port 9999
+```
+
+> 也可直接从主控端 Web 页面 **节点管理 -> 受控机接入脚本** 中一键复制带预生成 Token 的安装命令、防火墙放行命令及检查命令。
+
+### 2. 如果受控机已安装过完整服务，直接启用节点模式
+
+```bash
+# 启用节点 HTTPS + Token 模式（默认端口 9999，自动生成 TLS 证书与 Token）
+sudo zhiops-agent node enable --port 9999
+
+# 重启受控端 agent 使监听生效
+sudo zhictl restart agent
+
+# 查看当前受控机端口、Token 与 SHA-256 证书指纹
+sudo zhiops-agent node status
+# 或通过 zhictl 查看：
+sudo zhictl node status
+```
+
+常用运维子命令：
+
+```bash
+sudo zhiops-agent node rotate-token   # 轮换接入 Token
+sudo zhiops-agent node disable        # 退出节点模式并切回本地 Unix Socket
+```
+
+### 3. 在主控端接入与切换节点
+
+1. 放行受控机 HTTPS 端口（默认 `9999`，建议防火墙仅允许主控端 IP 访问）。
+2. 登录主控端 Web 控制台，进入左侧菜单（或桌面应用）**节点管理（`/nodes`）**。
+3. 点击 **添加受控节点**，填写节点名称、受控机 IP/域名、端口（`9999`）以及受控端输出的 **Token**。
+4. 在 **TLS 验证模式** 中选择：
+   - **证书指纹锁定（推荐自签证书）**：点击 **探测并获取指纹** 自动读取并锁定受控端证书 SHA-256 指纹；
+   - **CA 证书 / mTLS 双向认证**：填入自定义 CA PEM 及可选客户端证书/私钥；
+   - **跳过证书校验**：仅限受信任内网调试使用。
+5. 保存后点击 **检测连通性** 验证状态；后续即可在**页面顶栏节点下拉框**或**节点管理列表**中自由切换操控目标节点（WebSocket 终端与后台运维接口会自动代理转发至对应受控机）。
 
 4. **私有化配套 GitHub 资源仓库（默认源）**：
 

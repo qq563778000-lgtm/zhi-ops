@@ -86,12 +86,12 @@ const open = ref(false);
 const loading = ref(false);
 
 const form = reactive({
-    port: 9996,
+    port: 9999,
     token: '',
 });
 
 const script = reactive<NodeMgr.NodeInstallScriptRes>({
-    port: 9996,
+    port: 9999,
     token: '',
     installCmd: '',
     enableCmd: '',

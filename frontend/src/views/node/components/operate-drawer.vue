@@ -183,7 +183,7 @@ const form = reactive({
     name: '',
     groupID: 0,
     addr: '',
-    port: 9996,
+    port: 9999,
     token: '',
     tlsVerifyMode: 'fingerprint' as NodeMgr.TLSVerifyMode,
     certFingerprint: '',
@@ -211,7 +211,7 @@ const resetForm = () => {
     form.name = '';
     form.groupID = groups.value.find((g) => g.isDefault)?.id || groups.value[0]?.id || 0;
     form.addr = '';
-    form.port = 9996;
+    form.port = 9999;
     form.token = '';
     form.tlsVerifyMode = 'fingerprint';
     form.certFingerprint = '';
@@ -236,7 +236,7 @@ const acceptParams = (params: OpenParams) => {
         form.name = params.node.name;
         form.groupID = params.node.groupID;
         form.addr = params.node.addr;
-        form.port = params.node.port || 9996;
+        form.port = params.node.port || 9999;
         form.tlsVerifyMode = params.node.tlsVerifyMode || 'fingerprint';
         form.certFingerprint = params.node.certFingerprint || '';
         form.description = params.node.description || '';
