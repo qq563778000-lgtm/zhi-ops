@@ -41,7 +41,7 @@ func (m *multiNodeHelper) LoadNodeInfo(isBase bool) (model.NodeInfo, error) {
 	}
 	version := strings.TrimSpace(common.LoadParamsWithoutPanic("ORIGINAL_VERSION"))
 	if version == "" {
-		version = "v2.0.0"
+		version = "v2.1.0"
 	}
 	info.BaseDir = baseDir
 	info.Version = version

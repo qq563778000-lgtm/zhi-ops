@@ -135,7 +135,7 @@ func (s *NodeService) Search(req dto.NodeSearch) (int64, []dto.NodeInfo, error) 
 func (s *NodeService) ListOptions(_ dto.NodeListReq) ([]dto.NodeOptionItem, error) {
 	sysVersion, _ := settingRepo.GetValueByKey("SystemVersion")
 	if strings.TrimSpace(sysVersion) == "" {
-		sysVersion = "v2.0.0"
+		sysVersion = "v2.1.0"
 	}
 
 	options := []dto.NodeOptionItem{

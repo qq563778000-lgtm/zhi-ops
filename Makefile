@@ -5,7 +5,7 @@ GOARCH=$(shell go env GOARCH)
 GOOS=$(shell go env GOOS)
 VERSION ?= $(shell grep -E '^\s*version:' core/cmd/server/conf/app.yaml | awk '{print $$2}' | head -n 1)
 ifeq ($(VERSION),)
-VERSION=v2.0.0
+VERSION=v2.1.0
 endif
 
 BASE_PATH := $(shell pwd)

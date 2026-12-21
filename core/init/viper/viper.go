@@ -18,7 +18,7 @@ func Init() {
 	baseDir := "/opt"
 	port := "9999"
 	mode := ""
-	version := "v2.0.0"
+	version := "v2.1.0"
 	username, password, entrance, language, edition := "", "", "", "zh", ""
 	v := viper.NewWithOptions()
 	v.SetConfigType("yaml")
