@@ -32,6 +32,12 @@ export namespace NodeMgr {
         isLocal: boolean;
         description: string;
         createdAt: string;
+        latencyMs?: number;
+        cpuTotal?: number;
+        cpuUsedPercent?: number;
+        memoryTotal?: number;
+        memoryUsedPercent?: number;
+        diskUsedPercent?: number;
     }
 
     export interface NodeCreate {
@@ -102,5 +108,141 @@ export namespace NodeMgr {
         enableCmd: string;
         firewallCmd: string;
         checkStatusCmd: string;
+    }
+
+    export interface NodeMonitorConfig {
+        enabled: boolean;
+        intervalSec: number;
+        retentionDays: number;
+        offlineFailCount: number;
+        cpuThreshold: number;
+        memoryThreshold: number;
+        diskThreshold: number;
+        cooldownMinutes: number;
+    }
+
+    export interface NodeRealtimeSnapshot {
+        nodeID: number;
+        nodeName: string;
+        groupBelong: string;
+        addr: string;
+        port: number;
+        isLocal: boolean;
+        status: string;
+        message: string;
+        version: string;
+        hostname: string;
+        os: string;
+        arch: string;
+        latencyMs: number;
+        cpuTotal: number;
+        cpuUsedPercent: number;
+        memoryTotal: number;
+        memoryUsed: number;
+        memoryUsedPercent: number;
+        diskTotal: number;
+        diskUsed: number;
+        diskUsedPercent: number;
+        load1: number;
+        load5: number;
+        load15: number;
+        netBytesSent: number;
+        netBytesRecv: number;
+        sampledAt: string;
+    }
+
+    export interface ClusterOverviewRes {
+        totalNodes: number;
+        healthyNodes: number;
+        unhealthyNodes: number;
+        activeAlerts: number;
+        totalCPUCores: number;
+        avgCPUPercent: number;
+        totalMemoryBytes: number;
+        usedMemoryBytes: number;
+        memoryUsedPercent: number;
+        totalDiskBytes: number;
+        usedDiskBytes: number;
+        diskUsedPercent: number;
+        versionConsistent: boolean;
+        masterVersion: string;
+        lastSampledAt: string;
+        nodes: NodeRealtimeSnapshot[];
+    }
+
+    export interface NodeMetricHistoryReq {
+        nodeName?: string;
+        hours?: number;
+    }
+
+    export interface NodeMetricPoint {
+        sampledAt: string;
+        cpuUsedPercent: number;
+        memoryUsedPercent: number;
+        diskUsedPercent: number;
+        load1: number;
+        latencyMs: number;
+    }
+
+    export interface NodeMetricHistoryRes {
+        nodeName: string;
+        hours: number;
+        points: NodeMetricPoint[];
+    }
+
+    export type AlertChannelType = 'feishu' | 'wecom' | 'dingtalk' | 'webhook';
+
+    export interface NodeAlertChannelInfo {
+        id: number;
+        name: string;
+        type: AlertChannelType;
+        enabled: boolean;
+        endpoint: string;
+        hasSecret: boolean;
+        description: string;
+        createdAt: string;
+    }
+
+    export interface NodeAlertChannelCreate {
+        name: string;
+        type: AlertChannelType;
+        enabled: boolean;
+        endpoint: string;
+        secret?: string;
+        description?: string;
+    }
+
+    export interface NodeAlertChannelUpdate extends NodeAlertChannelCreate {
+        id: number;
+        clearSecret?: boolean;
+    }
+
+    export interface NodeAlertChannelTestReq {
+        id?: number;
+        type?: AlertChannelType;
+        endpoint?: string;
+        secret?: string;
+    }
+
+    export interface NodeAlertEventSearch extends ReqPage {
+        nodeName?: string;
+        status?: string;
+        eventType?: string;
+    }
+
+    export interface NodeAlertEventInfo {
+        id: number;
+        nodeID: number;
+        nodeName: string;
+        eventType: string;
+        severity: string;
+        title: string;
+        message: string;
+        status: string;
+        notified: boolean;
+        notifyError: string;
+        acknowledged: boolean;
+        firedAt: string;
+        resolvedAt: string;
     }
 }

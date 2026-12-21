@@ -24,5 +24,22 @@ func (n *NodeRouter) InitRouter(Router *gin.RouterGroup) {
 		nodeRouter.POST("/test", baseApi.TestNodeConnection)
 		nodeRouter.POST("/check", baseApi.CheckNodesHealth)
 		nodeRouter.POST("/install-script", baseApi.GetNodeInstallScript)
+
+		// 集群巡检大盘与历史趋势
+		nodeRouter.GET("/overview", baseApi.GetClusterOverview)
+		nodeRouter.POST("/metrics/history", baseApi.GetNodeMetricHistory)
+		nodeRouter.POST("/monitor/trigger", baseApi.TriggerNodeMonitorCollect)
+		nodeRouter.GET("/monitor/config", baseApi.GetNodeMonitorConfig)
+		nodeRouter.POST("/monitor/config", baseApi.UpdateNodeMonitorConfig)
+
+		// 集群原生告警渠道与事件中心
+		nodeRouter.GET("/alerts/channels", baseApi.ListNodeAlertChannels)
+		nodeRouter.POST("/alerts/channels", baseApi.CreateNodeAlertChannel)
+		nodeRouter.PUT("/alerts/channels", baseApi.UpdateNodeAlertChannel)
+		nodeRouter.POST("/alerts/channels/del", baseApi.DeleteNodeAlertChannels)
+		nodeRouter.POST("/alerts/channels/test", baseApi.TestNodeAlertChannel)
+		nodeRouter.POST("/alerts/events/search", baseApi.SearchNodeAlertEvents)
+		nodeRouter.POST("/alerts/events/ack", baseApi.AckNodeAlertEvents)
+		nodeRouter.POST("/alerts/events/clean", baseApi.CleanNodeAlertEvents)
 	}
 }

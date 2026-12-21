@@ -71,7 +71,7 @@ func (s *NodeService) toNodeInfo(n model.Node, groupMap map[uint]string) dto.Nod
 	if groupBelong == "" {
 		groupBelong = "Default"
 	}
-	return dto.NodeInfo{
+	info := dto.NodeInfo{
 		ID:              n.ID,
 		Name:            n.Name,
 		GroupID:         n.GroupID,
@@ -94,6 +94,15 @@ func (s *NodeService) toNodeInfo(n model.Node, groupMap map[uint]string) dto.Nod
 		Description:     n.Description,
 		CreatedAt:       n.CreatedAt.Format("2006-01-02 15:04:05"),
 	}
+	if snap, ok := GetCachedNodeSnapshot(n.Name); ok {
+		info.LatencyMs = snap.LatencyMs
+		info.CPUTotal = snap.CPUTotal
+		info.CPUUsedPercent = snap.CPUUsedPercent
+		info.MemoryTotal = snap.MemoryTotal
+		info.MemoryUsedPercent = snap.MemoryUsedPercent
+		info.DiskUsedPercent = snap.DiskUsedPercent
+	}
+	return info
 }
 
 func (s *NodeService) Search(req dto.NodeSearch) (int64, []dto.NodeInfo, error) {
@@ -187,13 +196,20 @@ func (s *NodeService) ListSimpleAll() ([]dto.SimpleNodeItem, error) {
 	}
 	items := make([]dto.SimpleNodeItem, 0, len(nodes))
 	for _, n := range nodes {
-		items = append(items, dto.SimpleNodeItem{
+		item := dto.SimpleNodeItem{
 			ID:            n.ID,
 			Name:          n.Name,
 			Addr:          fmt.Sprintf("%s:%d", n.Addr, n.Port),
 			Description:   n.Description,
 			SystemVersion: n.Version,
-		})
+		}
+		if snap, ok := GetCachedNodeSnapshot(n.Name); ok {
+			item.CpuUsedPercent = snap.CPUUsedPercent
+			item.CpuTotal = snap.CPUTotal
+			item.MemoryTotal = snap.MemoryTotal
+			item.MemoryUsedPercent = snap.MemoryUsedPercent
+		}
+		items = append(items, item)
 	}
 	return items, nil
 }

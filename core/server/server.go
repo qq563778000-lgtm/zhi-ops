@@ -56,6 +56,7 @@ func Start() {
 	service.SyncScriptLibraryOnStartup()
 
 	proxy.Init()
+	service.StartNodeMonitor()
 	service.CloseTerminalSessions("all", "", "")
 
 	rootRouter := router.Routers()

@@ -5,9 +5,21 @@
                 <el-alert type="info" :closable="false" class="mb-3">
                     <template #title>{{ $t('nodeMgr.subtitle') }}</template>
                 </el-alert>
+                <el-tabs v-model="activeTab" class="node-tabs" @tab-change="onTabChange">
+                    <el-tab-pane :label="$t('nodeMgr.tabOverview')" name="overview" />
+                    <el-tab-pane :label="$t('nodeMgr.tabNodes')" name="nodes" />
+                    <el-tab-pane name="alerts">
+                        <template #label>
+                            <span class="flex items-center gap-1.5">
+                                <span>{{ $t('nodeMgr.tabAlerts') }}</span>
+                                <el-badge v-if="activeAlertsCount > 0" :value="activeAlertsCount" :max="99" />
+                            </span>
+                        </template>
+                    </el-tab-pane>
+                </el-tabs>
             </template>
 
-            <template #leftToolBar>
+            <template v-if="activeTab === 'nodes'" #leftToolBar>
                 <el-button type="primary" icon="Plus" @click="onOpenOperate()">
                     {{ $t('nodeMgr.addNode') }}
                 </el-button>
@@ -27,7 +39,7 @@
                 </el-button-group>
             </template>
 
-            <template #rightToolBar>
+            <template v-if="activeTab === 'nodes'" #rightToolBar>
                 <el-select v-model="searchGroupID" clearable class="p-w-200" @change="search()">
                     <template #prefix>{{ $t('commons.table.group') }}</template>
                     <el-option v-for="g in groupOptions" :key="g.id" :label="g.name" :value="g.id" />
@@ -42,6 +54,21 @@
             </template>
 
             <template #main>
+                <ClusterOverview
+                    v-if="activeTab === 'overview'"
+                    ref="overviewRef"
+                    @switch-node="onSwitchFromSnapshot"
+                    @go-alerts="activeTab = 'alerts'"
+                    @alerts-updated="(n) => (activeAlertsCount = n)"
+                />
+
+                <AlertCenter
+                    v-else-if="activeTab === 'alerts'"
+                    ref="alertCenterRef"
+                    @events-changed="onRefreshAlertBadge"
+                />
+
+                <template v-else>
                 <div class="node-kpi-grid mb-4">
                     <el-card shadow="never" class="kpi-card">
                         <div class="kpi-label">{{ $t('nodeMgr.totalNodes') }}</div>
@@ -141,6 +168,20 @@
                         </template>
                     </el-table-column>
 
+                    <el-table-column :label="$t('nodeMgr.realtimeResource')" min-width="195">
+                        <template #default="{ row }">
+                            <div v-if="row.cpuTotal || row.memoryTotal" class="text-xs font-mono leading-5">
+                                <div>
+                                    C {{ (row.cpuUsedPercent || 0).toFixed(1) }}% · M
+                                    {{ (row.memoryUsedPercent || 0).toFixed(1) }}% · D
+                                    {{ (row.diskUsedPercent || 0).toFixed(1) }}%
+                                </div>
+                                <div v-if="row.latencyMs" class="text-gray-400">{{ row.latencyMs }}ms</div>
+                            </div>
+                            <span v-else class="text-xs text-gray-400">-</span>
+                        </template>
+                    </el-table-column>
+
                     <el-table-column
                         :label="$t('commons.table.description')"
                         min-width="150"
@@ -150,6 +191,7 @@
 
                     <fu-table-operations :buttons="buttons" :label="$t('commons.table.operate')" fixed="right" width="230" />
                 </ComplexTable>
+                </template>
             </template>
         </LayoutContent>
 
@@ -165,9 +207,12 @@ import { ElMessageBox } from 'element-plus';
 import GroupDialog from '@/components/group/index.vue';
 import OperateDrawer from './components/operate-drawer.vue';
 import InstallDrawer from './components/install-drawer.vue';
+import ClusterOverview from './components/cluster-overview.vue';
+import AlertCenter from './components/alert-center.vue';
 import {
     checkNodesHealth,
     deleteNodes,
+    getClusterOverview,
     searchNodes,
     testNodeConnection,
     toggleNodeFavorite,
@@ -186,6 +231,10 @@ const globalStore = GlobalStore();
 const desktopStore = DesktopStore();
 const router = useRouter();
 
+const activeTab = ref<'overview' | 'nodes' | 'alerts'>('overview');
+const activeAlertsCount = ref(0);
+const overviewRef = ref();
+const alertCenterRef = ref();
 const loading = ref(false);
 const checkingAll = ref(false);
 const data = ref<NodeMgr.NodeInfo[]>([]);
@@ -256,6 +305,52 @@ const search = async () => {
     } finally {
         loading.value = false;
     }
+};
+
+const onTabChange = (tab: string | number) => {
+    if (tab === 'nodes') {
+        search();
+    } else if (tab === 'overview') {
+        overviewRef.value?.refresh();
+    } else if (tab === 'alerts') {
+        alertCenterRef.value?.refresh();
+    }
+};
+
+const onRefreshAlertBadge = async () => {
+    try {
+        const res = await getClusterOverview();
+        activeAlertsCount.value = res.data?.activeAlerts || 0;
+    } catch {
+        // ignore
+    }
+};
+
+const onSwitchFromSnapshot = async (snap: NodeMgr.NodeRealtimeSnapshot) => {
+    await onSwitchNode({
+        id: snap.nodeID,
+        name: snap.nodeName,
+        groupID: 0,
+        groupBelong: snap.groupBelong,
+        addr: snap.addr,
+        port: snap.port,
+        protocol: 'https',
+        tlsVerifyMode: 'fingerprint',
+        certFingerprint: '',
+        hasCACert: false,
+        hasClientCert: false,
+        hasToken: true,
+        status: snap.status,
+        message: snap.message,
+        version: snap.version,
+        hostname: snap.hostname,
+        os: snap.os,
+        arch: snap.arch,
+        isFavorite: false,
+        isLocal: snap.isLocal,
+        description: '',
+        createdAt: '',
+    });
 };
 
 const onNodesChanged = async () => {

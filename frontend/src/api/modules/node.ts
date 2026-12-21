@@ -34,3 +34,55 @@ export const toggleNodeFavorite = (id: number, isFavorite: boolean) => {
 export const getNodeInstallScript = (params: NodeMgr.NodeInstallScriptReq) => {
     return http.post<NodeMgr.NodeInstallScriptRes>(`/core/nodes/install-script`, params);
 };
+
+export const getClusterOverview = () => {
+    return http.get<NodeMgr.ClusterOverviewRes>(`/core/nodes/overview`, {}, { timeout: TimeoutEnum.T_60S });
+};
+
+export const getNodeMetricHistory = (params: NodeMgr.NodeMetricHistoryReq) => {
+    return http.post<NodeMgr.NodeMetricHistoryRes>(`/core/nodes/metrics/history`, params);
+};
+
+export const triggerNodeMonitorCollect = () => {
+    return http.post<NodeMgr.ClusterOverviewRes>(`/core/nodes/monitor/trigger`, {}, TimeoutEnum.T_60S);
+};
+
+export const getNodeMonitorConfig = () => {
+    return http.get<NodeMgr.NodeMonitorConfig>(`/core/nodes/monitor/config`);
+};
+
+export const updateNodeMonitorConfig = (params: NodeMgr.NodeMonitorConfig) => {
+    return http.post(`/core/nodes/monitor/config`, params);
+};
+
+export const listNodeAlertChannels = () => {
+    return http.get<NodeMgr.NodeAlertChannelInfo[]>(`/core/nodes/alerts/channels`);
+};
+
+export const createNodeAlertChannel = (params: NodeMgr.NodeAlertChannelCreate) => {
+    return http.post<NodeMgr.NodeAlertChannelInfo>(`/core/nodes/alerts/channels`, params);
+};
+
+export const updateNodeAlertChannel = (params: NodeMgr.NodeAlertChannelUpdate) => {
+    return http.put(`/core/nodes/alerts/channels`, params);
+};
+
+export const deleteNodeAlertChannels = (ids: number[]) => {
+    return http.post(`/core/nodes/alerts/channels/del`, { ids });
+};
+
+export const testNodeAlertChannel = (params: NodeMgr.NodeAlertChannelTestReq) => {
+    return http.post(`/core/nodes/alerts/channels/test`, params, TimeoutEnum.T_60S);
+};
+
+export const searchNodeAlertEvents = (params: NodeMgr.NodeAlertEventSearch) => {
+    return http.post<ResPage<NodeMgr.NodeAlertEventInfo>>(`/core/nodes/alerts/events/search`, params);
+};
+
+export const ackNodeAlertEvents = (ids: number[] = []) => {
+    return http.post(`/core/nodes/alerts/events/ack`, { ids });
+};
+
+export const cleanNodeAlertEvents = () => {
+    return http.post(`/core/nodes/alerts/events/clean`);
+};

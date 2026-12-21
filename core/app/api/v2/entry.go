@@ -19,4 +19,5 @@ var (
 	commandService            = service.NewICommandService()
 	scriptService             = service.NewIScriptService()
 	nodeService               = service.NewINodeService()
+	nodeMonitorService        = service.NewINodeMonitorService()
 )

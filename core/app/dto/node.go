@@ -82,10 +82,16 @@ type NodeInfo struct {
 	Hostname        string `json:"hostname"`
 	OS              string `json:"os"`
 	Arch            string `json:"arch"`
-	IsFavorite      bool   `json:"isFavorite"`
-	IsLocal         bool   `json:"isLocal"`
-	Description     string `json:"description"`
-	CreatedAt       string `json:"createdAt"`
+	IsFavorite        bool    `json:"isFavorite"`
+	IsLocal           bool    `json:"isLocal"`
+	Description       string  `json:"description"`
+	CreatedAt         string  `json:"createdAt"`
+	LatencyMs         int64   `json:"latencyMs"`
+	CPUTotal          int     `json:"cpuTotal"`
+	CPUUsedPercent    float64 `json:"cpuUsedPercent"`
+	MemoryTotal       uint64  `json:"memoryTotal"`
+	MemoryUsedPercent float64 `json:"memoryUsedPercent"`
+	DiskUsedPercent   float64 `json:"diskUsedPercent"`
 }
 
 type NodeOptionItem struct {

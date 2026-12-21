@@ -83,5 +83,6 @@ func coreMigrations() []*gormigrate.Migration {
 		migrations.ApplyWhiteLabelDefaults,
 		migrations.AddEcosystemMenu,
 		migrations.AddNodeTable,
+		migrations.AddNodeMonitorAndAlertTables,
 	}
 }
