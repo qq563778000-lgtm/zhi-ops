@@ -31,6 +31,7 @@ export namespace Setting {
     export interface SettingInfo {
         systemVersion: string;
         upgradeBackupCopies: string;
+        upgradeChannel?: 'stable' | 'edge';
         developerMode: string;
 
         sessionTimeout: number;
@@ -78,6 +79,7 @@ export namespace Setting {
         systemVersion: string;
         developerMode: string;
         upgradeBackupCopies: string;
+        upgradeChannel?: 'stable' | 'edge';
 
         port: string;
         ipv6: string;
@@ -267,6 +269,7 @@ export namespace Setting {
         releaseNote: string;
         hasUpdate: boolean;
         updateType: '' | 'version' | 'build';
+        channel?: 'stable' | 'edge';
         currentVersion: string;
         currentSha256: string;
         targetVersion: string;
@@ -391,6 +394,7 @@ export namespace Setting {
         version: string;
         createdAt: string;
         content: string;
+        prerelease?: boolean;
         newCount: number;
         optimizationCount: number;
         fixCount: number;

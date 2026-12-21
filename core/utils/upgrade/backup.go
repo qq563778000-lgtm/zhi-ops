@@ -32,7 +32,7 @@ func DropBackupCopies(installDir, backupCopies string) error {
 	}
 	var entries []backupEntry
 	for _, item := range upgradeDir {
-		if !item.IsDir() || !strings.HasPrefix(item.Name(), "v") {
+		if !item.IsDir() || (!strings.HasPrefix(item.Name(), "v") && !strings.HasPrefix(item.Name(), EdgeTag+"-")) {
 			continue
 		}
 		entry := backupEntry{

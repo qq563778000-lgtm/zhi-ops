@@ -1,4 +1,5 @@
 import { resolve } from 'path';
+import { rmSync } from 'fs';
 import { benchmarkReportPlugin } from './build/benchmark-report';
 import { wrapperEnv } from './src/utils/get-env';
 import viteCompression from 'vite-plugin-compression';
@@ -22,6 +23,20 @@ function patchCodeFilterOverflow(): Plugin {
             if (target?.transform && typeof target.transform === 'object' && target.transform.filter) {
                 (target.transform.filter as Record<string, any>).code = 'import.meta.url';
             }
+        },
+    };
+}
+
+// 仅清理 core/cmd/server/web/assets 历史构建产物，保留同目录下的 web.go 与 static 资源
+function cleanWebAssetsPlugin(): Plugin {
+    return {
+        name: 'clean-web-assets',
+        apply: 'build',
+        buildStart() {
+            rmSync(resolve(__dirname, '../core/cmd/server/web/assets'), {
+                recursive: true,
+                force: true,
+            });
         },
     };
 }
@@ -100,6 +115,7 @@ export default defineConfig(async ({ mode }: ConfigEnv): Promise<UserConfig> => 
             },
         },
         plugins: [
+            cleanWebAssetsPlugin(),
             benchmarkReportPlugin(__dirname),
             patchCodeFilterOverflow(),
             vue(),

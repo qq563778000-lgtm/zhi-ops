@@ -1,0 +1,104 @@
+# ZhiOps 长期支持版本（LTS）演进路线图与实施规划
+
+> 制定日期：2026-12-21  
+> 适用范围：ZhiOps（Zhi运维平台）v2.x LTS 长期支持演进  
+> 战略定位：**方向 A（团队/企业级多节点标准化运维平台）为主干 + 方向 B（fnOS 风格 Web Desktop OS 与 AIOps 工作站）为体验与智能翼，双轨穿插融合交付。**
+
+---
+
+## 1. 核心架构契约（已定稿）
+
+1. **发布与升级双通道（`stable` + `edge`）**
+   - 推送语义化 Tag（`vX.Y.Z`）：发布正式 `stable` Release（`make_latest: true`，`prerelease: false`），生产环境默认订阅。
+   - 推送 `main` 分支：自动刷新固定预发布 Tag `edge`（`prerelease: true`，`make_latest: false`，资产命名 `zhiops-edge-linux-{arch}.tar.gz` + `.sha256`），通过 SHA256 区分每次主干构建。
+   - Web 面板与 `zhictl upgrade` 均支持切换 `stable` / `edge` 通道（持久化于 `core.db` 的 `UpgradeChannel` 设置项，默认 `stable`）。
+2. **多节点集群控制面与远程升级架构**
+   - 延续主控端主动调用受控端（HTTPS 指纹锁定 / CA / mTLS + `ZhiOps-Node-Token`）的零侵入通信基座。
+   - 主控内置后台并发巡检调度器（30s~60s）：实时健康与资源摘要写内存缓存并同步更新 `nodes` 表状态，同时写入轻量 SQLite 滚动时序指标表（默认保留 7 天自动清理），支撑集群趋势大盘与连续失败离线告警。
+   - 在 `zhiops-agent` 新增受现有 TLS/Token 鉴权保护的 `/api/v2/settings/upgrade/*` 接口，支持双模升级：
+     - **直连模式**：受控机直接从 Release 源或内网镜像下载安装包；
+     - **主控中转模式（无外网受控机）**：主控端按目标架构统一下载并校验安装包，流式上传（带 SHA256 校验）至受控机 staging 目录，受控机脱离自身 cgroup 执行 `zhictl upgrade --package ... --yes` 并回传状态与支持一键回滚。
+3. **团队多用户与 RBAC 权限治理**
+   - 在 `core.db` 引入用户、角色与资源授权表，内置 **4 类实用角色**：`super_admin（超管）` / `ops_admin（运维）` / `developer（研发）` / `auditor（只读审计）`。
+   - 支持**节点分组级 + 功能模块级**授权，操作审计记录真实操作人身份，认证层预留 OIDC / LDAP / 企微 / 飞书 SSO 扩展接口。
+4. **双轨融合交付原则**
+   - 每个里程碑主干推进方向 A 的核心运维闭环，同时交付对应方向 B 的桌面化与智能化能力，确保长期支持版本在“稳定性”与“体验差异化”上同步演进。
+
+---
+
+## 2. 分阶段里程碑路线图
+
+### 阶段 P0：工程止血与基座加固（立即执行）
+
+**目标**：消除构建膨胀、发布污染、社区版遗留限制与基础质量门禁缺口。
+
+- [x] **P0.1 路线图落盘**：创建 `docs/roadmap/zhiops-lts-roadmap.md` 固化 LTS 契约与里程碑。
+- [x] **P0.2 修复前端构建产物残留**：在 `frontend/vite.config.ts` 中增加仅清理 `../core/cmd/server/web/assets` 的构建插件（保留 `web.go`、`static`、`favicon.png`），防止历史 hash JS 被 `go:embed` 打入 `zhiops-core` 造成体积膨胀。
+- [x] **P0.3 落地 `stable` + `edge` 双通道全链路**：
+  - `.github/workflows/build-release.yml`：`main` 发 `edge` Pre-release，`v*` 发 `stable` Latest Release，并补充 `go vet` 门禁。
+  - `core/utils/upgrade` + `core/app/service/upgrade.go` + `setting.go` + `validator.go`：支持 `UpgradeChannel`（`stable` / `edge`），放行 `edge` tag 与跨通道更新评估，补齐单测。
+  - `scripts/deploy/zhictl`：`zhictl upgrade` 支持 `--channel <stable|edge>` 及 `edge` tag 升级/回滚。
+  - 前端升级抽屉与版本记录抽屉：支持通道切换、展示通道与 Pre-release 标识。
+- [x] **P0.4 清除社区版遗留硬限制与品牌残余**：
+  - 放开 `core/utils/xpack/community.go` 与 `agent/utils/xpack/community.go` 中 `VMCountLimit` 的 `1` 台限制（返回 `0` 表示无限制）。
+  - 清理 12 个前端语言包中未被引用的旧品牌孤立键。
+
+**P0 验收标准**：
+- `cd core && go vet ./... && go test ./...` 全部通过；
+- `cd agent && go vet ./... && go test ./...` 全部通过；
+- `cd frontend && npm run type-check && npm run build:pro` 通过，且 `core/cmd/server/web/assets` 无历史构建残留。
+
+---
+
+### 阶段 M1：多节点集群运维闭环 + DesktopOS 实时感知
+
+**方向 A（多节点核心闭环）**：
+1. **主控后台并发巡检调度器 & SQLite 滚动指标表**
+   - 新增 `node_metrics` 滚动表（CPU、内存、磁盘、负载、网络速率、健康状态、延迟，默认保留 7 天自动裁剪）。
+   - 巡检器支持可配置间隔、并发限流、连续 N 次失败判定离线并触发恢复事件。
+2. **多节点聚合监控大盘（`/nodes/overview`）**
+   - 一屏汇总全部节点在线率、总核数/总内存/总磁盘、资源 TopN、异常节点、Agent 版本一致性与即将过期证书。
+3. **原生告警中心补全**
+   - 落地 `GetNodeErrorAlert()` 节点离线/恢复告警与集群资源阈值告警。
+   - 补齐飞书、企业微信、钉钉、邮件、自定义 Webhook 原生推送模板与告警静默/收敛。
+4. **远程 Agent 双模一键升级与批量运维**
+   - `zhiops-agent` 新增 `/api/v2/settings/upgrade/*`（状态查询、直连触发、流式包上传+校验、回滚）。
+   - 主控端支持多选节点灰度/批量升级（自动按节点架构拉包，支持直连与主控中转双模），统一展示各节点实时进度。
+   - 批量命令执行（多节点并发执行 Shell 并汇总输出）与 SSL 证书跨节点同步分发。
+
+**方向 B（DesktopOS 融合体验）**：
+1. **DesktopOS 顶栏实时通知中心**：聚合节点离线告警、证书到期提醒、远程升级进度与系统更新提示。
+2. **多节点状态桌面小组件**：支持在 DesktopOS 桌面固定集群健康卡片与重点节点实时负载卡片。
+
+---
+
+### 阶段 M2：团队权限治理 + Java/Nginx 标准化交付流水线
+
+**方向 A（团队治理与交付闭环）**：
+1. **多用户与内置 4 角色 RBAC 体系**
+   - `core.db` 新增 `users`、`user_node_scopes`（或角色资源绑定表），保持存量单管理员平滑迁移为默认 `super_admin`。
+   - 启用 `CoreRBACMiddlewares()`，支持按节点分组与功能模块鉴权；操作日志与终端会话绑定真实用户 ID 与用户名。
+   - 认证抽象层预留 OIDC / LDAP / 企微 / 飞书扫码登录 Provider 接口。
+2. **Java 应用 + 宿主机 Nginx 轻量级 CI/CD 闭环**
+   - Java 应用接入 Git Webhook 与制品库（Harbor / Nexus / GitHub Release / S3/MinIO）拉取构建产物。
+   - 打通 Java 实例与宿主机 Nginx Upstream 联动：支持健康检查摘流、滚动/蓝绿零停机发布与一键回滚。
+3. **跨节点备份治理**
+   - 汇总各节点快照/数据库备份状态、定时巡检备份完整性与异机恢复指引。
+
+**方向 B（DesktopOS & 生态增强）**：
+1. **DesktopOS 角色感知**：结合前端 `hasRouteAccess` 与后端 RBAC，按登录用户权限动态过滤桌面图标、Launchpad 与 Dock。
+2. **动态 Ecosystem 仓库**：将 `frontend/src/views/ecosystem/catalog.ts` 从静态硬编码升级为可配置远程/私有模板源，支持团队自定义 Compose 套件一键上架。
+
+---
+
+### 阶段 M3：AIOps 深度融合 + 受控 MCP 运维底座
+
+**方向 A + B 融合落地**：
+1. **场景化运维 Copilot（人机协同）**
+   - Java 启动异常堆栈、宿主机 Nginx 502/错误日志、容器 CrashLoop、告警事件页集成“一键 AI 诊断”，自动采集受控上下文输出根因与修复命令建议。
+   - Nginx 配置修改前提供 AI 安全/性能静态审查；支持自然语言生成 Cron 表达式、防火墙规则与 Compose 模板。
+2. **企业级受控 MCP 运维端点（`/ai/mcp/zhiops`）**
+   - 绑定 M2 的 RBAC 权限模型，为外部 AI Agent（Claude Code / Cursor / 内部运维机器人）提供只读巡检、日志分析与高危操作二次确认/审计能力。
+3. **长期工程可持续性**
+   - 引入前端 Vitest 单元测试与 Playwright 核心链路 E2E 测试（登录、DesktopOS、多节点切换、升级面板、RBAC 越权拦截）。
+   - 逐步收敛无用的 `xpack` 空壳代码，保持代码库清晰可维护。

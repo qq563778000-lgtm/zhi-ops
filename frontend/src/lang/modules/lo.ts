@@ -57,7 +57,6 @@ const message = {
         false: 'ບໍ່ແມ່ນ',
         colon: ': ',
         example: 'ຕົວຢ່າງ: ',
-        fit2cloud: 'Zhi运维平台',
         lingxia: 'Zhi运维平台',
         button: {
             run: 'ແລ່ນ',

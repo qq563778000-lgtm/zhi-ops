@@ -48,11 +48,15 @@ jobs:
 
       - name: Test core
         working-directory: core
-        run: go test ./...
+        run: |
+          go vet ./...
+          go test ./...
 
       - name: Test agent
         working-directory: agent
-        run: go test ./...
+        run: |
+          go vet ./...
+          go test ./...
 
   package:
     needs: verify
@@ -83,13 +87,19 @@ jobs:
       - name: Determine version
         id: meta
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF_NAME}"
+            CHANNEL="stable"
+          elif [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
+            VERSION="edge"
+            CHANNEL="edge"
           else
             VERSION=$(grep -E '^\s*version:' core/cmd/server/conf/app.yaml | awk '{print $2}' | head -n 1)
             VERSION="${VERSION:-v2.0.0}"
+            CHANNEL="stable"
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
 
       - name: Build frontend
         working-directory: frontend
@@ -156,14 +166,23 @@ jobs:
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF_NAME}"
+            PRERELEASE="false"
+            MAKE_LATEST="true"
+            RELEASE_NAME="${VERSION}"
           else
-            VERSION=$(grep -E '^\s*version:' core/cmd/server/conf/app.yaml | awk '{print $2}' | head -n 1)
+            VERSION="edge"
+            PRERELEASE="true"
+            MAKE_LATEST="false"
+            RELEASE_NAME="Edge (Main Build)"
           fi
-          if [[ ! "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+          if [[ "${VERSION}" != "edge" && ! "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
             echo "Invalid release version: ${VERSION}" >&2
             exit 1
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "make_latest=${MAKE_LATEST}" >> "$GITHUB_OUTPUT"
+          echo "release_name=${RELEASE_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Download build artifacts
         uses: actions/download-artifact@v4
@@ -175,14 +194,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.version }}
+          name: ${{ steps.meta.outputs.release_name }}
           target_commitish: ${{ github.sha }}
           files: artifacts/*
           overwrite_files: true
-          make_latest: true
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          make_latest: ${{ steps.meta.outputs.make_latest }}
           generate_release_notes: true
 
-      # Main builds intentionally refresh the configured version's tag and release.
-      - name: Point release tag at this build
+      # Main builds refresh the dedicated edge prerelease tag without overwriting stable vX.Y.Z tags.
+      - name: Point edge tag at this build
         if: github.ref == 'refs/heads/main'
         uses: actions/github-script@v7
         env:

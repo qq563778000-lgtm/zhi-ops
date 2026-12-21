@@ -53,7 +53,6 @@ const message = {
         true: '是',
         false: '否',
         example: '例：',
-        fit2cloud: 'Zhi运维平台',
         lingxia: 'Zhi运维平台',
         colon: '：',
         button: {

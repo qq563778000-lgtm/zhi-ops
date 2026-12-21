@@ -79,6 +79,10 @@ func TestEvaluateUpdate(t *testing.T) {
 		{"same version identical sha case-insensitive", "v2.0.0", "ABCDEF", "v2.0.0", "abcdef", false, ""},
 		{"same version missing remote sha", "v2.0.0", "aaa", "v2.0.0", "", false, ""},
 		{"empty target version", "v2.0.0", "aaa", "", "bbb", false, ""},
+		{"switch stable to edge", "v2.0.0", "aaa", "edge", "bbb", true, "version"},
+		{"edge same channel newer sha", "edge", "aaa", "edge", "bbb", true, "build"},
+		{"edge same channel identical sha", "edge", "aaa", "edge", "AAA", false, ""},
+		{"switch edge back to stable", "edge", "aaa", "v2.0.1", "bbb", true, "version"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -242,7 +246,7 @@ func TestDropBackupCopiesTimestamped(t *testing.T) {
 	names := []string{
 		"v2.0.0-20261201000000",
 		"v2.0.0-20261202000000",
-		"v2.0.0-20261203000000",
+		"edge-20261203000000",
 		"staging",
 	}
 	for _, name := range names {
@@ -259,7 +263,7 @@ func TestDropBackupCopiesTimestamped(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "v2.0.0-20261201000000")); !os.IsNotExist(err) {
 		t.Fatalf("expected oldest backup to be pruned")
 	}
-	for _, keep := range []string{"v2.0.0-20261202000000", "v2.0.0-20261203000000", "staging"} {
+	for _, keep := range []string{"v2.0.0-20261202000000", "edge-20261203000000", "staging"} {
 		if _, err := os.Stat(filepath.Join(root, keep)); err != nil {
 			t.Fatalf("expected %s to remain, err=%v", keep, err)
 		}
@@ -269,6 +273,15 @@ func TestDropBackupCopiesTimestamped(t *testing.T) {
 func TestSanitizeTagAndReleaseNotesCounts(t *testing.T) {
 	if _, err := SanitizeTag("v2.0.0"); err != nil {
 		t.Fatalf("expected valid tag, got %v", err)
+	}
+	if tag, err := SanitizeTag("edge"); err != nil || tag != EdgeTag {
+		t.Fatalf("expected valid edge tag, got %q err=%v", tag, err)
+	}
+	if got := NormalizeChannel("EDGE"); got != ChannelEdge {
+		t.Fatalf("expected edge channel, got %q", got)
+	}
+	if got := NormalizeChannel("unknown"); got != ChannelStable {
+		t.Fatalf("expected stable fallback channel, got %q", got)
 	}
 	if _, err := SanitizeTag("v2.0.0; rm -rf /"); err == nil {
 		t.Fatalf("expected invalid tag rejection")

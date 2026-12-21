@@ -12,5 +12,5 @@ var AlertProvider = helper.NewIAlertProvider()
 var MultiNodeProvider = helper.NewIMultiNodeProvider()
 
 func VMCountLimit(_ *gin.Context) int {
-	return 1
+	return 0
 }

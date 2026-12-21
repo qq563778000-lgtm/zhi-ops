@@ -14,6 +14,19 @@
                             />
                         </div>
                     </el-form-item>
+                    <el-form-item :label="$t('setting.upgradeChannel')" prop="upgradeChannel" class="compact-form-item">
+                        <div class="setting-control">
+                            <el-radio-group v-model="form.upgradeChannel" @change="onChangeChannel">
+                                <el-radio-button value="stable">
+                                    {{ $t('setting.upgradeChannelStable') }}
+                                </el-radio-button>
+                                <el-radio-button value="edge">
+                                    {{ $t('setting.upgradeChannelEdge') }}
+                                </el-radio-button>
+                            </el-radio-group>
+                        </div>
+                        <span class="input-help">{{ $t('setting.upgradeChannelHelper') }}</span>
+                    </el-form-item>
                     <el-form-item :label="$t('setting.backupCopies')" prop="backupCopies" class="compact-form-item">
                         <div class="setting-control">
                             <el-input-number v-model="form.backupCopies" :min="0" controls-position="right" />
@@ -58,6 +71,7 @@
                     <el-collapse-item :name="index">
                         <template #title>
                             <span class="version">{{ item.version }}</span>
+                            <el-tag v-if="item.prerelease" size="small" type="warning" class="mr-2">Edge</el-tag>
                             <span v-if="!isMobile" class="date">{{ formatDate(item.createdAt) }}</span>
                             <svg-icon class="icon" iconName="p-featureshitu"></svg-icon>
                             <span class="icon-span">{{ item.newCount }}</span>
@@ -118,6 +132,7 @@ const formRef = ref<FormInstance>();
 const form = reactive({
     version: '',
     backupCopies: 0,
+    upgradeChannel: 'stable' as 'stable' | 'edge',
 });
 const rules = reactive({
     version: [Rules.requiredInput],
@@ -139,7 +154,20 @@ const loadInfo = async () => {
     ]);
     form.version = baseRes.data.systemVersion;
     form.backupCopies = Number(baseRes.data.upgradeBackupCopies) || 0;
+    form.upgradeChannel = baseRes.data.upgradeChannel === 'edge' ? 'edge' : 'stable';
     historyLogs.value = statusRes?.data?.logs || [];
+};
+
+const onChangeChannel = async (val: string | number | boolean | undefined) => {
+    const channel = val === 'edge' ? 'edge' : 'stable';
+    loading.value = true;
+    try {
+        await updateSetting({ key: 'UpgradeChannel', value: channel });
+        MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
+        emit('rolled-back');
+    } finally {
+        loading.value = false;
+    }
 };
 
 const onSave = async (formEl: FormInstance | undefined) => {

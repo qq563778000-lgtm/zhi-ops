@@ -59,7 +59,6 @@ const message = {
         false: '거짓',
         colon: ': ',
         example: '예: ',
-        fit2cloud: 'Zhi运维平台',
         lingxia: 'Zhi运维平台',
         button: {
             run: '실행',

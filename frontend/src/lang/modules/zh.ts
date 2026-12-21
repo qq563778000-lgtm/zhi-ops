@@ -53,7 +53,6 @@ const message = {
         true: '是',
         false: '否',
         example: '例：',
-        fit2cloud: 'Zhi运维平台',
         lingxia: 'Zhi运维平台',
         colon: '：',
         button: {
@@ -4120,6 +4119,10 @@ const message = {
         upgradeHistory: '升级历史',
         upgradeRollbackConfirm: '即将回滚至 {0} 对应的备份，并重启 Zhi运维平台 服务，是否继续？',
         upgradeRollbackStarted: '回滚任务已启动，请稍候刷新页面。',
+        upgradeChannel: '更新通道',
+        upgradeChannelStable: '稳定版 (Stable)',
+        upgradeChannelEdge: '开发版 (Edge)',
+        upgradeChannelHelper: '稳定版仅订阅正式发布的版本（推荐生产环境）；开发版订阅主干最新构建。',
         source: '下载源',
         versionNotSame: '节点版本与主节点不一致，暂不支持切换，请在节点管理中升级后重试！',
         currentNodeVersionNotSame: '当前节点版本与主节点不一致，请联系管理员升级当前节点。',

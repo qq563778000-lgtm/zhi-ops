@@ -60,7 +60,6 @@ const message = {
         false: 'Нет',
         colon: ': ',
         example: 'например, ',
-        fit2cloud: 'Zhi运维平台',
         lingxia: 'Zhi运维平台',
         button: {
             run: 'Запустить',

@@ -37,6 +37,7 @@ import (
 	"github.com/qq563778000-lgtm/zhi-ops/core/utils/menutree"
 	"github.com/qq563778000-lgtm/zhi-ops/core/utils/passkey"
 	"github.com/qq563778000-lgtm/zhi-ops/core/utils/req_helper/proxy_local"
+	upgradeUtil "github.com/qq563778000-lgtm/zhi-ops/core/utils/upgrade"
 	"github.com/qq563778000-lgtm/zhi-ops/core/utils/xpack"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/net/proxy"
@@ -140,6 +141,7 @@ func (u *SettingService) GetSettingInfo() (*dto.SettingInfo, error) {
 		info.MenuAccordion = constant.StatusDisable
 		_ = settingRepo.UpdateOrCreate("MenuAccordion", info.MenuAccordion)
 	}
+	info.UpgradeChannel = upgradeUtil.NormalizeChannel(info.UpgradeChannel)
 	if info.ProxyPasswdKeep != constant.StatusEnable {
 		info.ProxyPasswd = ""
 	} else {
@@ -178,6 +180,7 @@ func (u *SettingService) GetSettingBaseInfo() (*dto.SettingBaseInfo, error) {
 		info.MenuAccordion = constant.StatusDisable
 		_ = settingRepo.UpdateOrCreate("MenuAccordion", info.MenuAccordion)
 	}
+	info.UpgradeChannel = upgradeUtil.NormalizeChannel(info.UpgradeChannel)
 
 	info.ProxyEnabled = info.ProxyType == "http" || info.ProxyType == "https" || info.ProxyType == "socks5"
 
@@ -252,6 +255,13 @@ func (u *SettingService) Update(c *gin.Context, key, value string) error {
 		}
 		data, _ := json.Marshal(config)
 		return settingRepo.UpdateOrCreate(key, string(data))
+	}
+	if key == "UpgradeChannel" {
+		channel := strings.ToLower(strings.TrimSpace(value))
+		if channel != upgradeUtil.ChannelStable && channel != upgradeUtil.ChannelEdge {
+			return buserr.New("ErrInvalidParams")
+		}
+		return settingRepo.UpdateOrCreate(key, channel)
 	}
 	oldVal, err := settingRepo.Get(repo.WithByKey(key))
 	if err != nil {

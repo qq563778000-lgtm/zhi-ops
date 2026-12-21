@@ -25,7 +25,12 @@ import (
 	"golang.org/x/net/proxy"
 )
 
-const DefaultGitHubAPIBaseURL = "https://api.github.com/repos/qq563778000-lgtm/zhi-ops"
+const (
+	DefaultGitHubAPIBaseURL = "https://api.github.com/repos/qq563778000-lgtm/zhi-ops"
+	ChannelStable           = "stable"
+	ChannelEdge             = "edge"
+	EdgeTag                 = "edge"
+)
 
 type GitHubRelease struct {
 	TagName     string        `json:"tag_name"`
@@ -58,8 +63,18 @@ func GitHubAPIBaseURL() string {
 	return DefaultGitHubAPIBaseURL
 }
 
+func NormalizeChannel(channel string) string {
+	if strings.EqualFold(strings.TrimSpace(channel), ChannelEdge) {
+		return ChannelEdge
+	}
+	return ChannelStable
+}
+
 func SanitizeTag(tag string) (string, error) {
 	trimmed := strings.TrimSpace(tag)
+	if strings.EqualFold(trimmed, EdgeTag) {
+		return EdgeTag, nil
+	}
 	if !validTagRe.MatchString(trimmed) {
 		return "", fmt.Errorf("invalid release version tag: %q", tag)
 	}
@@ -161,6 +176,25 @@ func EvaluateUpdate(currentVersion, currentSha256, targetTag, targetSha256 strin
 	if curVer == "" {
 		return true, "version"
 	}
+	curHash := strings.ToLower(strings.TrimSpace(currentSha256))
+	tgtHash := strings.ToLower(strings.TrimSpace(targetSha256))
+
+	if strings.EqualFold(tgtVer, EdgeTag) {
+		if !strings.EqualFold(curVer, EdgeTag) {
+			return true, "version"
+		}
+		if tgtHash == "" {
+			return false, ""
+		}
+		if curHash == "" || curHash != tgtHash {
+			return true, "build"
+		}
+		return false, ""
+	}
+	if strings.EqualFold(curVer, EdgeTag) {
+		return true, "version"
+	}
+
 	if common.ComparePanelVersion(tgtVer, curVer) {
 		return true, "version"
 	}
@@ -168,8 +202,6 @@ func EvaluateUpdate(currentVersion, currentSha256, targetTag, targetSha256 strin
 		return false, ""
 	}
 	// Equal versions: compare SHA256 build fingerprints.
-	curHash := strings.ToLower(strings.TrimSpace(currentSha256))
-	tgtHash := strings.ToLower(strings.TrimSpace(targetSha256))
 	if tgtHash == "" {
 		return false, ""
 	}

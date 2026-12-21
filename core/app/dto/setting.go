@@ -18,6 +18,7 @@ type SettingInfo struct {
 	SystemVersion       string `json:"systemVersion"`
 	DeveloperMode       string `json:"developerMode"`
 	UpgradeBackupCopies string `json:"upgradeBackupCopies"`
+	UpgradeChannel      string `json:"upgradeChannel"`
 
 	SessionTimeout string `json:"sessionTimeout"`
 	Port           string `json:"port"`
@@ -64,6 +65,7 @@ type SettingBaseInfo struct {
 	SystemVersion       string `json:"systemVersion"`
 	DeveloperMode       string `json:"developerMode"`
 	UpgradeBackupCopies string `json:"upgradeBackupCopies"`
+	UpgradeChannel      string `json:"upgradeChannel"`
 
 	Port          string `json:"port"`
 	Ipv6          string `json:"ipv6"`
@@ -176,6 +178,7 @@ type UpgradeInfo struct {
 	ReleaseNote      string `json:"releaseNote"`
 	HasUpdate        bool   `json:"hasUpdate"`
 	UpdateType       string `json:"updateType"`
+	Channel          string `json:"channel"`
 	CurrentVersion   string `json:"currentVersion"`
 	CurrentSha256    string `json:"currentSha256"`
 	TargetVersion    string `json:"targetVersion"`
@@ -235,6 +238,7 @@ type ReleasesNotes struct {
 	Version           string `json:"version"`
 	CreatedAt         string `json:"createdAt"`
 	Content           string `json:"content"`
+	Prerelease        bool   `json:"prerelease"`
 	NewCount          int    `json:"newCount"`
 	OptimizationCount int    `json:"optimizationCount"`
 	FixCount          int    `json:"fixCount"`

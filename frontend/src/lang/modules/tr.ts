@@ -62,7 +62,6 @@ const message = {
         false: 'Yanlış',
         colon: ': ',
         example: 'örnek: ',
-        fit2cloud: 'Zhi运维平台',
         lingxia: 'Zhi运维平台',
         button: {
             run: 'Çalıştır',

@@ -36,6 +36,7 @@ var baseSettingKeys = map[string]struct{}{
 	"ExpirationDays":             {},
 	"DeveloperMode":              {},
 	"UpgradeBackupCopies":        {},
+	"UpgradeChannel":             {},
 	"SecurityEntrance":           {},
 	"BindDomain":                 {},
 	"AllowIPs":                   {},

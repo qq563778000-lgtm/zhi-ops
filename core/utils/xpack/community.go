@@ -16,5 +16,5 @@ func IsMasterProductPro() bool {
 }
 
 func VMCountLimit(_ *gin.Context) int {
-	return 1
+	return 0
 }

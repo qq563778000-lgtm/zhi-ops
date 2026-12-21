@@ -672,9 +672,12 @@ function _upgrade_fetch_release_info() {
     local api_base="$1"
     local tag="${2:-}"
     local arch="$3"
+    local channel="${4:-stable}"
     local url
     if [[ -n "$tag" ]]; then
         url="${api_base}/releases/tags/${tag}"
+    elif [[ "$channel" == "edge" ]]; then
+        url="${api_base}/releases/tags/edge"
     else
         url="${api_base}/releases/latest"
     fi
@@ -912,7 +915,7 @@ function _upgrade_prune_backups() {
     fi
     local dirs=()
     local d
-    for d in "$UPGRADE_TMP_DIR"/v*; do
+    for d in "$UPGRADE_TMP_DIR"/v* "$UPGRADE_TMP_DIR"/edge-*; do
         [[ -d "$d" ]] || continue
         dirs+=("$d")
     done
@@ -1026,6 +1029,7 @@ function upgrade() {
 
     local check_only=0
     local assume_yes=0
+    local req_channel="${ZHIOPS_UPGRADE_CHANNEL:-stable}"
     local req_version=""
     local req_package=""
     local req_sha256=""
@@ -1041,6 +1045,7 @@ function upgrade() {
         case "$1" in
             --check) check_only=1; shift ;;
             --yes|-y) assume_yes=1; shift ;;
+            --channel) req_channel="${2:-stable}"; shift 2 ;;
             --version) req_version="${2:-}"; shift 2 ;;
             --package) req_package="${2:-}"; shift 2 ;;
             --sha256) req_sha256="${2:-}"; shift 2 ;;
@@ -1056,7 +1061,7 @@ function upgrade() {
                 fi
                 ;;
             --help|-h)
-                echo "Usage: zhictl upgrade [--check] [--version <tag>] [--package <tar.gz>] [--sha256 <hex>] [--rollback [backup_dir]] [--yes]"
+                echo "Usage: zhictl upgrade [--check] [--channel <stable|edge>] [--version <tag>] [--package <tar.gz>] [--sha256 <hex>] [--rollback [backup_dir]] [--yes]"
                 return 0
                 ;;
             *)
@@ -1065,6 +1070,12 @@ function upgrade() {
                 ;;
         esac
     done
+
+    req_channel="${req_channel,,}"
+    if [[ "$req_channel" != "stable" && "$req_channel" != "edge" ]]; then
+        echo "Invalid upgrade channel: ${req_channel} (expected stable or edge)" >&2
+        return 1
+    fi
 
     UPGRADE_OLD_VERSION=$(_upgrade_read_json_field "${UPGRADE_DIR}/current.json" "version")
     if [[ -z "$UPGRADE_OLD_VERSION" ]]; then
@@ -1083,7 +1094,7 @@ function upgrade() {
         fi
         trap '_upgrade_release_lock' EXIT
         if [[ -z "$rollback_dir" ]]; then
-            rollback_dir=$(ls -1dt "${UPGRADE_TMP_DIR}"/v* 2>/dev/null | head -n 1 || true)
+            rollback_dir=$(ls -1dt "${UPGRADE_TMP_DIR}"/v* "${UPGRADE_TMP_DIR}"/edge-* 2>/dev/null | head -n 1 || true)
         fi
         if ! _upgrade_validate_backup_dir "$rollback_dir"; then
             _upgrade_write_status "failed" "rollback" "Invalid backup directory" "backup dir must reside inside ${UPGRADE_TMP_DIR}"
@@ -1113,7 +1124,7 @@ function upgrade() {
 
     local info_lines
     if [[ -z "$req_package" ]]; then
-        if ! info_lines=$(_upgrade_fetch_release_info "$api_url" "$req_version" "$arch"); then
+        if ! info_lines=$(_upgrade_fetch_release_info "$api_url" "$req_version" "$arch" "$req_channel"); then
             echo "Failed to fetch release metadata from ${api_url}." >&2
             return 1
         fi
@@ -1154,12 +1165,12 @@ function upgrade() {
             return 1
         fi
         asset_name=$(basename "$req_package")
-        if [[ -z "$target_tag" && "$asset_name" =~ zhiops-(v[0-9]+\.[0-9]+\.[0-9]+[^-]*)-linux- ]]; then
+        if [[ -z "$target_tag" && "$asset_name" =~ zhiops-(edge|v[0-9]+\.[0-9]+\.[0-9]+[^-]*)-linux- ]]; then
             target_tag="${BASH_REMATCH[1]}"
         fi
     fi
 
-    if [[ -z "$target_tag" || ! "$target_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
+    if [[ -z "$target_tag" || ( "$target_tag" != "edge" && ! "$target_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ) ]]; then
         echo "Invalid target version: ${target_tag}" >&2
         return 1
     fi

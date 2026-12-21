@@ -62,6 +62,7 @@ const updateBadgeLabel = computed(() => {
 });
 
 const search = async () => {
+    upgradeInfo.value = null;
     const res = await getSettingBaseInfo();
     version.value = res.data.systemVersion;
 };

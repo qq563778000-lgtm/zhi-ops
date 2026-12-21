@@ -61,7 +61,6 @@ const message = {
         false: 'False',
         colon: ': ',
         example: 'e.g., ',
-        fit2cloud: 'Zhi运维平台',
         lingxia: 'Zhi运维平台',
         button: {
             run: 'Run',
@@ -4513,6 +4512,11 @@ const message = {
         upgradeHistory: 'Upgrade history',
         upgradeRollbackConfirm: 'This will restore the backup for {0} and restart ZhiOps services. Continue?',
         upgradeRollbackStarted: 'Rollback started. Please refresh the page shortly.',
+        upgradeChannel: 'Upgrade Channel',
+        upgradeChannelStable: 'Stable',
+        upgradeChannelEdge: 'Edge',
+        upgradeChannelHelper:
+            'Stable tracks official semantic releases (recommended for production); Edge tracks the latest main branch builds.',
         source: 'Download source',
         versionNotSame: 'Node version mismatch with the main node. Please upgrade in Node Management before retrying.',
         currentNodeVersionNotSame:

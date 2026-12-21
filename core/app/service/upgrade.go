@@ -207,10 +207,16 @@ func (u *UpgradeService) SearchUpgrade() (*dto.UpgradeInfo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 
+	rawChannel, _ := settingRepo.GetValueByKey("UpgradeChannel")
+	channel := upgradeUtil.NormalizeChannel(rawChannel)
+
 	var release upgradeUtil.GitHubRelease
 	apiURL := upgradeUtil.GitHubAPIBaseURL() + "/releases/latest"
+	if channel == upgradeUtil.ChannelEdge {
+		apiURL = upgradeUtil.GitHubAPIBaseURL() + "/releases/tags/" + upgradeUtil.EdgeTag
+	}
 	if err := u.fetchJSON(ctx, client, apiURL, &release); err != nil {
-		return nil, fmt.Errorf("check latest release failed: %w", err)
+		return nil, fmt.Errorf("check latest release (%s channel) failed: %w", channel, err)
 	}
 	targetTag, err := upgradeUtil.SanitizeTag(release.TagName)
 	if err != nil {
@@ -223,6 +229,7 @@ func (u *UpgradeService) SearchUpgrade() (*dto.UpgradeInfo, error) {
 	info := &dto.UpgradeInfo{
 		HasUpdate:        hasUpdate,
 		UpdateType:       updateType,
+		Channel:          channel,
 		CurrentVersion:   currentVersion,
 		CurrentSha256:    currentSha256,
 		TargetVersion:    targetTag,
@@ -286,6 +293,7 @@ func (u *UpgradeService) LoadRelease() ([]dto.ReleasesNotes, error) {
 			Version:           r.TagName,
 			CreatedAt:         createdAt,
 			Content:           r.Body,
+			Prerelease:        r.Prerelease,
 			NewCount:          newCount,
 			OptimizationCount: optCount,
 			FixCount:          fixCount,

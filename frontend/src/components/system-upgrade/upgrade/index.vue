@@ -25,7 +25,19 @@
                     </el-tag>
                 </el-descriptions-item>
                 <el-descriptions-item :label="$t('setting.upgradeDeployMode')">
-                    {{ upgradeInfo.deployMode || '-' }}
+                    <span>{{ upgradeInfo.deployMode || '-' }}</span>
+                    <el-tag
+                        v-if="upgradeInfo.channel"
+                        size="small"
+                        :type="upgradeInfo.channel === 'edge' ? 'warning' : 'success'"
+                        class="ml-2"
+                    >
+                        {{
+                            upgradeInfo.channel === 'edge'
+                                ? $t('setting.upgradeChannelEdge')
+                                : $t('setting.upgradeChannelStable')
+                        }}
+                    </el-tag>
                 </el-descriptions-item>
                 <el-descriptions-item :label="$t('setting.upgradeTargetSha')">
                     <span class="font-mono text-xs">{{ shortSha(upgradeInfo.targetSha256) || '-' }}</span>
