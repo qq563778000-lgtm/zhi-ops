@@ -245,4 +245,77 @@ export namespace NodeMgr {
         firedAt: string;
         resolvedAt: string;
     }
+
+    export interface RemoteBackupItem {
+        name: string;
+        path: string;
+        createdAt: string;
+    }
+
+    export interface RemoteNodeUpgradeStatus {
+        nodeID: number;
+        nodeName: string;
+        addr: string;
+        port: number;
+        arch: string;
+        deployMode: string;
+        version: string;
+        sha256: string;
+        state: string;
+        step: string;
+        message: string;
+        error?: string;
+        targetVersion?: string;
+        targetSha256?: string;
+        updatedAt?: string;
+        reachable: boolean;
+        backups: RemoteBackupItem[];
+    }
+
+    export interface BatchUpgradeNodesReq {
+        ids: number[];
+        mode?: 'relay' | 'direct';
+        channel?: 'stable' | 'edge';
+        version?: string;
+        concurrency?: number;
+    }
+
+    export interface BatchUpgradeNodesRes {
+        mode: string;
+        channel: string;
+        targetVersion: string;
+        nodes: RemoteNodeUpgradeStatus[];
+    }
+
+    export interface RemoteRollbackNodeReq {
+        nodeID: number;
+        backupDir?: string;
+    }
+
+    export interface BatchExecNodesReq {
+        nodeNames: string[];
+        command: string;
+        timeoutSec?: number;
+        workDir?: string;
+        concurrency?: number;
+    }
+
+    export interface BatchExecNodeResult {
+        nodeName: string;
+        success: boolean;
+        exitCode: number;
+        stdout: string;
+        stderr: string;
+        durationMs: number;
+        timedOut: boolean;
+        truncated: boolean;
+        error?: string;
+    }
+
+    export interface BatchExecNodesRes {
+        total: number;
+        succeeded: number;
+        failed: number;
+        results: BatchExecNodeResult[];
+    }
 }

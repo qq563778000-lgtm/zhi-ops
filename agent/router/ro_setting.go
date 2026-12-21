@@ -41,5 +41,12 @@ func (s *SettingRouter) InitRouter(Router *gin.RouterGroup) {
 		settingRouter.POST("/ssh/default", baseApi.SetDefaultIsConn)
 		settingRouter.POST("/ssh", baseApi.SaveLocalConn)
 		settingRouter.POST("/ssh/check/info", baseApi.CheckLocalConnByInfo)
+
+		// 受控节点远程升级与批量命令执行
+		settingRouter.GET("/upgrade/status", baseApi.GetAgentUpgradeStatus)
+		settingRouter.POST("/upgrade/direct", baseApi.TriggerAgentDirectUpgrade)
+		settingRouter.POST("/upgrade/upload", baseApi.UploadAndUpgradeAgent)
+		settingRouter.POST("/upgrade/rollback", baseApi.RollbackAgentUpgrade)
+		settingRouter.POST("/node/exec", baseApi.ExecNodeCommand)
 	}
 }

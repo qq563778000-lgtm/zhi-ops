@@ -41,5 +41,11 @@ func (n *NodeRouter) InitRouter(Router *gin.RouterGroup) {
 		nodeRouter.POST("/alerts/events/search", baseApi.SearchNodeAlertEvents)
 		nodeRouter.POST("/alerts/events/ack", baseApi.AckNodeAlertEvents)
 		nodeRouter.POST("/alerts/events/clean", baseApi.CleanNodeAlertEvents)
+
+		// 远程 Agent 双模批量升级与批量命令执行
+		nodeRouter.POST("/upgrade/status", baseApi.GetNodesUpgradeStatus)
+		nodeRouter.POST("/upgrade/batch", baseApi.BatchUpgradeNodes)
+		nodeRouter.POST("/upgrade/rollback", baseApi.RollbackRemoteNode)
+		nodeRouter.POST("/exec/batch", baseApi.BatchExecNodes)
 	}
 }

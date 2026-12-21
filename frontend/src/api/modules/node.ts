@@ -86,3 +86,19 @@ export const ackNodeAlertEvents = (ids: number[] = []) => {
 export const cleanNodeAlertEvents = () => {
     return http.post(`/core/nodes/alerts/events/clean`);
 };
+
+export const getNodesUpgradeStatus = (ids: number[] = []) => {
+    return http.post<NodeMgr.RemoteNodeUpgradeStatus[]>(`/core/nodes/upgrade/status`, { ids }, TimeoutEnum.T_60S);
+};
+
+export const batchUpgradeNodes = (params: NodeMgr.BatchUpgradeNodesReq) => {
+    return http.post<NodeMgr.BatchUpgradeNodesRes>(`/core/nodes/upgrade/batch`, params, TimeoutEnum.T_60S);
+};
+
+export const rollbackRemoteNode = (params: NodeMgr.RemoteRollbackNodeReq) => {
+    return http.post(`/core/nodes/upgrade/rollback`, params, TimeoutEnum.T_60S);
+};
+
+export const batchExecNodes = (params: NodeMgr.BatchExecNodesReq) => {
+    return http.post<NodeMgr.BatchExecNodesRes>(`/core/nodes/exec/batch`, params, TimeoutEnum.T_10M);
+};

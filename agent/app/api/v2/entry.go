@@ -56,6 +56,7 @@ var (
 	clamService     = service.NewIClamService()
 
 	settingService      = service.NewISettingService()
+	nodeOpsService      = service.NewINodeOpsService()
 	backupService       = service.NewIBackupService()
 	backupRecordService = service.NewIBackupRecordService()
 

@@ -33,6 +33,12 @@
                     <el-button :loading="checkingAll" icon="Connection" @click="onCheckHealth()">
                         {{ $t('nodeMgr.checkAll') }}
                     </el-button>
+                    <el-button icon="Upload" @click="onOpenRemoteUpgrade()">
+                        {{ $t('nodeMgr.remoteUpgrade') }}
+                    </el-button>
+                    <el-button icon="Monitor" @click="onOpenBatchExec()">
+                        {{ $t('nodeMgr.batchExec') }}
+                    </el-button>
                     <el-button :disabled="selects.length === 0" icon="Delete" @click="onDelete(null)">
                         {{ $t('commons.button.delete') }}
                     </el-button>
@@ -197,6 +203,8 @@
 
         <OperateDrawer ref="operateDrawerRef" @search="onNodesChanged" />
         <InstallDrawer ref="installDrawerRef" />
+        <RemoteUpgradeDrawer ref="remoteUpgradeDrawerRef" @upgraded="onNodesChanged" />
+        <BatchExecDrawer ref="batchExecDrawerRef" />
         <GroupDialog ref="groupDialogRef" @search="loadGroups" />
     </div>
 </template>
@@ -209,6 +217,8 @@ import OperateDrawer from './components/operate-drawer.vue';
 import InstallDrawer from './components/install-drawer.vue';
 import ClusterOverview from './components/cluster-overview.vue';
 import AlertCenter from './components/alert-center.vue';
+import RemoteUpgradeDrawer from './components/remote-upgrade-drawer.vue';
+import BatchExecDrawer from './components/batch-exec-drawer.vue';
 import {
     checkNodesHealth,
     deleteNodes,
@@ -246,6 +256,8 @@ const searchName = ref('');
 
 const operateDrawerRef = ref();
 const installDrawerRef = ref();
+const remoteUpgradeDrawerRef = ref();
+const batchExecDrawerRef = ref();
 const groupDialogRef = ref();
 
 const paginationConfig = reactive({
@@ -364,6 +376,16 @@ const onOpenOperate = (node?: NodeMgr.NodeInfo) => {
 
 const onOpenGroupDialog = () => {
     groupDialogRef.value?.acceptParams({ type: 'node', hideDefaultButton: true });
+};
+
+const onOpenRemoteUpgrade = () => {
+    const ids = selects.value.filter((s) => !s.isLocal).map((s) => s.id);
+    remoteUpgradeDrawerRef.value?.acceptParams(ids);
+};
+
+const onOpenBatchExec = () => {
+    const names = selects.value.map((s) => (s.isLocal ? 'local' : s.name));
+    batchExecDrawerRef.value?.acceptParams(data.value, names);
 };
 
 const onToggleFavorite = async (row: NodeMgr.NodeInfo) => {
