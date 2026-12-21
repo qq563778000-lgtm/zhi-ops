@@ -122,3 +122,19 @@ export const getJavaAppLogs = (id: number, source: 'file' | 'journal' = 'file', 
 export const previewJavaAppScripts = (id: number) => {
     return http.get<JavaOps.JavaAppScriptPreview>(`/java/apps/${id}/preview`);
 };
+
+export const getJavaAppPipeline = (id: number) => {
+    return http.get<JavaOps.JavaAppPipelineInfo>(`/java/apps/${id}/pipeline`);
+};
+
+export const saveJavaAppPipeline = (req: JavaOps.JavaAppPipelineSaveReq) => {
+    return http.post<JavaOps.JavaAppPipelineInfo>('/java/apps/pipeline', req);
+};
+
+export const rotateJavaAppPipelineToken = (id: number) => {
+    return http.post<JavaOps.JavaAppPipelineInfo>(`/java/apps/${id}/pipeline/rotate`);
+};
+
+export const triggerJavaAppPipeline = (req: JavaOps.JavaAppPipelineTriggerReq) => {
+    return http.post('/java/apps/pipeline/trigger', req, TimeoutEnum.T_10M);
+};

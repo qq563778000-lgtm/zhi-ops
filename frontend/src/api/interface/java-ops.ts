@@ -259,7 +259,10 @@ export namespace JavaOps {
 
     export interface JavaAppUpgradeReq {
         id: number;
-        packagePath: string;
+        packagePath?: string;
+        artifactURL?: string;
+        authHeader?: string;
+        expectedSha256?: string;
         version?: string;
         note?: string;
         jdkID?: number;
@@ -271,6 +274,49 @@ export namespace JavaOps {
         healthCheck?: boolean;
         waitSeconds?: number;
         autoRollback?: boolean;
+        nginxSitePath?: string;
+        nginxBackend?: string;
+        drainSeconds?: number;
+    }
+
+    export interface JavaAppPipelineInfo {
+        appID: number;
+        appName: string;
+        enabled: boolean;
+        webhookToken: string;
+        defaultArtifactURL: string;
+        hasAuthHeader: boolean;
+        nginxSitePath: string;
+        nginxBackend: string;
+        drainSeconds: number;
+        healthCheck: boolean;
+        waitSeconds: number;
+        autoRollback: boolean;
+        lastTriggeredAt: string;
+        lastStatus: string;
+        lastMessage: string;
+    }
+
+    export interface JavaAppPipelineSaveReq {
+        appID: number;
+        enabled: boolean;
+        defaultArtifactURL: string;
+        authHeader?: string;
+        clearAuthHeader?: boolean;
+        nginxSitePath: string;
+        nginxBackend: string;
+        drainSeconds: number;
+        healthCheck: boolean;
+        waitSeconds: number;
+        autoRollback: boolean;
+    }
+
+    export interface JavaAppPipelineTriggerReq {
+        appID: number;
+        artifactURL?: string;
+        expectedSha256?: string;
+        version?: string;
+        note?: string;
     }
 
     export interface JavaAppBackupInfo {

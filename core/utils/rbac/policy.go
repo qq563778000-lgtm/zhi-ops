@@ -405,7 +405,7 @@ func resolveRequiredPermission(p string, readOnly bool) string {
 		return "website_cert" + suffix
 	case strings.HasPrefix(p, "/api/v2/websites") || strings.HasPrefix(p, "/api/v2/host-nginx") || strings.HasPrefix(p, "/api/v2/openresty"):
 		return "website" + suffix
-	case strings.HasPrefix(p, "/api/v2/containers") || strings.HasPrefix(p, "/api/v2/images"):
+	case strings.HasPrefix(p, "/api/v2/containers") || strings.HasPrefix(p, "/api/v2/images") || strings.HasPrefix(p, "/api/v2/core/ecosystem"):
 		return "container" + suffix
 	case strings.HasPrefix(p, "/api/v2/apps"):
 		return "app" + suffix

@@ -50,6 +50,10 @@ type IJavaAppService interface {
 	Preview(id uint) (*response.JavaAppScriptPreview, error)
 	Scan() ([]response.JavaAppScanItem, error)
 	Adopt(req request.JavaAppAdoptReq) (*response.JavaAppInfo, error)
+	GetPipelineConfig(appID uint) (*response.JavaAppPipelineInfo, error)
+	SavePipelineConfig(req request.JavaAppPipelineSaveReq) (*response.JavaAppPipelineInfo, error)
+	RotatePipelineToken(appID uint) (*response.JavaAppPipelineInfo, error)
+	TriggerPipeline(req request.JavaAppPipelineTriggerReq) error
 }
 
 func NewIJavaAppService() IJavaAppService {
@@ -637,12 +641,48 @@ func (s *JavaAppService) Upgrade(req request.JavaAppUpgradeReq) error {
 	if err != nil {
 		return fmt.Errorf("Java application not found")
 	}
-	newPkg := filepath.Clean(strings.TrimSpace(req.PackagePath))
+	if app.PackagePath == "" {
+		return fmt.Errorf("application does not have a target packagePath configured")
+	}
+
+	newPkg := strings.TrimSpace(req.PackagePath)
+	downloadedTemp := ""
+	if newPkg == "" && strings.TrimSpace(req.ArtifactURL) != "" {
+		staged, dlErr := downloadJavaArtifact(app.WorkDir, req.ArtifactURL, req.AuthHeader, req.ExpectedSHA256)
+		if dlErr != nil {
+			return dlErr
+		}
+		newPkg = staged
+		downloadedTemp = staged
+		defer func() {
+			if downloadedTemp != "" {
+				_ = os.Remove(downloadedTemp)
+			}
+		}()
+	}
+	if newPkg == "" {
+		return fmt.Errorf("packagePath or artifactURL is required")
+	}
+	newPkg = filepath.Clean(newPkg)
 	if !fileExistsNonDir(newPkg) {
 		return fmt.Errorf("upgrade package %q not found", newPkg)
 	}
-	if app.PackagePath == "" {
-		return fmt.Errorf("application does not have a target packagePath configured")
+
+	// 可选：宿主机 Nginx Upstream 优雅摘流，并在升级或回滚结束后自动恢复切流
+	if strings.TrimSpace(req.NginxSitePath) != "" {
+		backend := strings.TrimSpace(req.NginxBackend)
+		if backend == "" && app.Port > 0 {
+			backend = fmt.Sprintf("127.0.0.1:%d", app.Port)
+		}
+		restoreNginx, drainErr := drainHostNginxUpstream(req.NginxSitePath, backend, req.DrainSeconds)
+		if drainErr != nil {
+			return drainErr
+		}
+		defer func() {
+			if restoreErr := restoreNginx(); restoreErr != nil && global.LOG != nil {
+				global.LOG.Errorf("[java-upgrade] restore host nginx upstream failed: %v", restoreErr)
+			}
+		}()
 	}
 
 	// 1. Backup current package & config metadata before stopping

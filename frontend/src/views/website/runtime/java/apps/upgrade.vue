@@ -18,7 +18,14 @@
                         <span class="ml-2 text-xs text-gray-400">{{ app?.packagePath || '-' }}</span>
                     </el-form-item>
 
-                    <el-form-item :label="$t('javaOps.newPackagePath')" required>
+                    <el-form-item :label="$t('javaOps.sourceType')">
+                        <el-radio-group v-model="sourceType" size="small">
+                            <el-radio-button value="local">{{ $t('javaOps.sourceLocal') }}</el-radio-button>
+                            <el-radio-button value="artifact">{{ $t('javaOps.sourceArtifactUrl') }}</el-radio-button>
+                        </el-radio-group>
+                    </el-form-item>
+
+                    <el-form-item v-if="sourceType === 'local'" :label="$t('javaOps.newPackagePath')" required>
                         <el-input v-model="upgradeForm.packagePath" placeholder="/tmp/new-release.jar">
                             <template #append>
                                 <el-button @click="pickNewPkg">
@@ -39,6 +46,57 @@
                             </el-upload>
                         </div>
                     </el-form-item>
+
+                    <template v-else>
+                        <el-form-item :label="$t('javaOps.artifactURL')" required>
+                            <el-input
+                                v-model="upgradeForm.artifactURL"
+                                placeholder="https://nexus.example.com/repository/releases/app-1.0.1.jar"
+                            />
+                        </el-form-item>
+                        <el-form-item :label="$t('javaOps.artifactAuthHeader')">
+                            <el-input
+                                v-model="upgradeForm.authHeader"
+                                type="password"
+                                show-password
+                                placeholder="Bearer xxx / Basic xxx"
+                            />
+                        </el-form-item>
+                        <el-form-item :label="$t('javaOps.artifactSha256')">
+                            <el-input v-model="upgradeForm.expectedSha256" placeholder="64-char sha256 hex" />
+                        </el-form-item>
+                    </template>
+
+                    <el-form-item :label="$t('javaOps.nginxDrainEnable')">
+                        <el-switch v-model="enableNginxDrain" />
+                    </el-form-item>
+
+                    <template v-if="enableNginxDrain">
+                        <el-form-item :label="$t('javaOps.nginxSitePath')">
+                            <el-select
+                                v-model="upgradeForm.nginxSitePath"
+                                filterable
+                                allow-create
+                                clearable
+                                class="w-full"
+                                placeholder="/etc/nginx/conf.d/app.conf"
+                            >
+                                <el-option
+                                    v-for="site in nginxSites"
+                                    :key="site.filePath"
+                                    :label="`${site.fileName} (${site.filePath})`"
+                                    :value="site.filePath"
+                                />
+                            </el-select>
+                        </el-form-item>
+                        <el-form-item :label="$t('javaOps.nginxBackend')">
+                            <div class="flex items-center gap-3 w-full">
+                                <el-input v-model="upgradeForm.nginxBackend" placeholder="127.0.0.1:8080" />
+                                <span class="text-xs text-gray-500 whitespace-nowrap">{{ $t('javaOps.drainSeconds') }}</span>
+                                <el-input-number v-model="upgradeForm.drainSeconds" :min="0" :max="60" size="small" />
+                            </div>
+                        </el-form-item>
+                    </template>
 
                     <el-form-item :label="$t('javaOps.newVersion')">
                         <el-input v-model="upgradeForm.version" placeholder="e.g. 1.0.1" />
@@ -125,6 +183,75 @@
                     </el-table-column>
                 </el-table>
             </el-tab-pane>
+
+            <el-tab-pane :label="$t('javaOps.pipelineTab')" name="pipeline">
+                <el-alert :title="$t('javaOps.pipelineTip')" type="info" show-icon :closable="false" class="mb-4" />
+
+                <el-form :model="pipelineForm" label-width="160px" label-position="left" v-loading="loadingPipeline">
+                    <el-form-item :label="$t('javaOps.artifactURL')">
+                        <el-input
+                            v-model="pipelineForm.defaultArtifactURL"
+                            placeholder="https://nexus.example.com/repository/releases/app-latest.jar"
+                        />
+                    </el-form-item>
+                    <el-form-item :label="$t('javaOps.artifactAuthHeader')">
+                        <el-input
+                            v-model="pipelineForm.authHeader"
+                            type="password"
+                            show-password
+                            :placeholder="pipelineHasAuth ? '****** (留空保持不变)' : 'Bearer xxx / Basic xxx'"
+                        />
+                    </el-form-item>
+                    <el-form-item :label="$t('javaOps.nginxSitePath')">
+                        <el-select
+                            v-model="pipelineForm.nginxSitePath"
+                            filterable
+                            allow-create
+                            clearable
+                            class="w-full"
+                            placeholder="/etc/nginx/conf.d/app.conf"
+                        >
+                            <el-option
+                                v-for="site in nginxSites"
+                                :key="site.filePath"
+                                :label="`${site.fileName} (${site.filePath})`"
+                                :value="site.filePath"
+                            />
+                        </el-select>
+                    </el-form-item>
+                    <el-form-item :label="$t('javaOps.nginxBackend')">
+                        <div class="flex items-center gap-3 w-full">
+                            <el-input v-model="pipelineForm.nginxBackend" placeholder="127.0.0.1:8080" />
+                            <span class="text-xs text-gray-500 whitespace-nowrap">{{ $t('javaOps.drainSeconds') }}</span>
+                            <el-input-number v-model="pipelineForm.drainSeconds" :min="0" :max="60" size="small" />
+                        </div>
+                    </el-form-item>
+                    <el-form-item :label="$t('javaOps.healthCheck')">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <el-switch v-model="pipelineForm.healthCheck" />
+                            <el-input-number v-model="pipelineForm.waitSeconds" :min="5" :max="300" size="small" />
+                            <el-checkbox v-model="pipelineForm.autoRollback">{{ $t('javaOps.autoRollback') }}</el-checkbox>
+                        </div>
+                    </el-form-item>
+                    <el-form-item v-if="pipelineMeta?.lastTriggeredAt" :label="$t('javaOps.pipelineLastRun')">
+                        <el-tag :type="pipelineMeta.lastStatus === 'Success' ? 'success' : 'danger'" size="small">
+                            {{ pipelineMeta.lastStatus }}
+                        </el-tag>
+                        <span class="ml-2 text-xs text-gray-400">{{ pipelineMeta.lastTriggeredAt }}</span>
+                        <div v-if="pipelineMeta.lastMessage" class="text-xs text-gray-500 mt-1 break-all">
+                            {{ pipelineMeta.lastMessage }}
+                        </div>
+                    </el-form-item>
+                    <el-form-item>
+                        <el-button type="primary" :loading="savingPipeline" @click="onSavePipeline">
+                            {{ $t('javaOps.pipelineSave') }}
+                        </el-button>
+                        <el-button type="success" :loading="triggeringPipeline" @click="onTriggerPipeline">
+                            {{ $t('javaOps.pipelineTriggerNow') }}
+                        </el-button>
+                    </el-form-item>
+                </el-form>
+            </el-tab-pane>
         </el-tabs>
 
         <FileList ref="fileListRef" @choose="(p: string) => (upgradeForm.packagePath = p)" />
@@ -134,7 +261,17 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { JavaOps } from '@/api/interface/java-ops';
-import { deleteJavaAppBackup, listJavaAppBackups, rollbackJavaApp, upgradeJavaApp } from '@/api/modules/java-ops';
+import {
+    deleteJavaAppBackup,
+    getJavaAppPipeline,
+    listJavaAppBackups,
+    rollbackJavaApp,
+    saveJavaAppPipeline,
+    triggerJavaAppPipeline,
+    upgradeJavaApp,
+} from '@/api/modules/java-ops';
+import { listHostNginxSites } from '@/api/modules/host-nginx';
+import type { HostNginx } from '@/api/interface/host-nginx';
 import { uploadFileData } from '@/api/modules/files';
 import FileList from '@/components/file-list/index.vue';
 import CopyButton from '@/components/copy-button/index.vue';
@@ -144,8 +281,16 @@ import i18n from '@/lang';
 
 const emit = defineEmits(['close']);
 const open = ref(false);
-const activeTab = ref<'upgrade' | 'backups'>('upgrade');
+const activeTab = ref<'upgrade' | 'backups' | 'pipeline'>('upgrade');
+const sourceType = ref<'local' | 'artifact'>('local');
+const enableNginxDrain = ref(false);
+const nginxSites = ref<HostNginx.SiteItem[]>([]);
 const app = ref<JavaOps.JavaAppInfo | null>(null);
+const loadingPipeline = ref(false);
+const savingPipeline = ref(false);
+const triggeringPipeline = ref(false);
+const pipelineHasAuth = ref(false);
+const pipelineMeta = ref<JavaOps.JavaAppPipelineInfo | null>(null);
 
 const healthTargetLabel = computed(() => {
     if (app.value?.healthCheckURL) return `HTTP: ${app.value.healthCheckURL}`;
@@ -163,6 +308,9 @@ const fileListRef = ref();
 
 const upgradeForm = reactive({
     packagePath: '',
+    artifactURL: '',
+    authHeader: '',
+    expectedSha256: '',
     version: '',
     note: '',
     jvmOpts: '',
@@ -170,14 +318,68 @@ const upgradeForm = reactive({
     healthCheck: true,
     waitSeconds: 45,
     autoRollback: true,
+    nginxSitePath: '',
+    nginxBackend: '',
+    drainSeconds: 3,
 });
 
-const acceptParams = async (row: JavaOps.JavaAppInfo, initialTab: 'upgrade' | 'backups' = 'upgrade') => {
+const pipelineForm = reactive({
+    enabled: true,
+    defaultArtifactURL: '',
+    authHeader: '',
+    nginxSitePath: '',
+    nginxBackend: '',
+    drainSeconds: 3,
+    healthCheck: true,
+    waitSeconds: 45,
+    autoRollback: true,
+});
+
+const loadNginxSites = async () => {
+    try {
+        const res = await listHostNginxSites();
+        nginxSites.value = res.data || [];
+    } catch {
+        nginxSites.value = [];
+    }
+};
+
+const loadPipeline = async () => {
+    if (!app.value) return;
+    loadingPipeline.value = true;
+    try {
+        const res = await getJavaAppPipeline(app.value.id);
+        pipelineMeta.value = res.data;
+        pipelineHasAuth.value = Boolean(res.data?.hasAuthHeader);
+        Object.assign(pipelineForm, {
+            enabled: Boolean(res.data?.enabled),
+            defaultArtifactURL: res.data?.defaultArtifactURL || '',
+            authHeader: '',
+            nginxSitePath: res.data?.nginxSitePath || '',
+            nginxBackend: res.data?.nginxBackend || (app.value.port > 0 ? `127.0.0.1:${app.value.port}` : ''),
+            drainSeconds: res.data?.drainSeconds ?? 3,
+            healthCheck: res.data?.healthCheck ?? true,
+            waitSeconds: res.data?.waitSeconds || 45,
+            autoRollback: res.data?.autoRollback ?? true,
+        });
+    } catch {
+        pipelineMeta.value = null;
+    } finally {
+        loadingPipeline.value = false;
+    }
+};
+
+const acceptParams = async (row: JavaOps.JavaAppInfo, initialTab: 'upgrade' | 'backups' | 'pipeline' = 'upgrade') => {
     app.value = row;
     activeTab.value = initialTab;
+    sourceType.value = 'local';
+    enableNginxDrain.value = false;
     overrideConfig.value = false;
     Object.assign(upgradeForm, {
         packagePath: '',
+        artifactURL: '',
+        authHeader: '',
+        expectedSha256: '',
         version: '',
         note: '',
         jvmOpts: row.jvmOpts,
@@ -185,9 +387,12 @@ const acceptParams = async (row: JavaOps.JavaAppInfo, initialTab: 'upgrade' | 'b
         healthCheck: true,
         waitSeconds: 45,
         autoRollback: true,
+        nginxSitePath: '',
+        nginxBackend: row.port > 0 ? `127.0.0.1:${row.port}` : '',
+        drainSeconds: 3,
     });
     open.value = true;
-    await loadBackups();
+    await Promise.all([loadBackups(), loadNginxSites(), loadPipeline()]);
 };
 
 const loadBackups = async () => {
@@ -223,12 +428,17 @@ const handleUploadNewPkg = async (uploadFile: any) => {
 };
 
 const submitUpgrade = async () => {
-    if (!app.value || !upgradeForm.packagePath) return;
+    if (!app.value) return;
+    if (sourceType.value === 'local' && !upgradeForm.packagePath.trim()) return;
+    if (sourceType.value === 'artifact' && !upgradeForm.artifactURL.trim()) return;
     upgrading.value = true;
     try {
         await upgradeJavaApp({
             id: app.value.id,
-            packagePath: upgradeForm.packagePath,
+            packagePath: sourceType.value === 'local' ? upgradeForm.packagePath.trim() : '',
+            artifactURL: sourceType.value === 'artifact' ? upgradeForm.artifactURL.trim() : '',
+            authHeader: sourceType.value === 'artifact' ? upgradeForm.authHeader.trim() : '',
+            expectedSha256: sourceType.value === 'artifact' ? upgradeForm.expectedSha256.trim() : '',
             version: upgradeForm.version,
             note: upgradeForm.note,
             jvmOpts: overrideConfig.value ? upgradeForm.jvmOpts : undefined,
@@ -236,6 +446,9 @@ const submitUpgrade = async () => {
             healthCheck: upgradeForm.healthCheck,
             waitSeconds: upgradeForm.waitSeconds,
             autoRollback: upgradeForm.autoRollback,
+            nginxSitePath: enableNginxDrain.value ? upgradeForm.nginxSitePath.trim() : '',
+            nginxBackend: enableNginxDrain.value ? upgradeForm.nginxBackend.trim() : '',
+            drainSeconds: enableNginxDrain.value ? upgradeForm.drainSeconds : 0,
         });
         MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
         await loadBackups();
@@ -243,6 +456,45 @@ const submitUpgrade = async () => {
         open.value = false;
     } finally {
         upgrading.value = false;
+    }
+};
+
+const onSavePipeline = async () => {
+    if (!app.value) return;
+    savingPipeline.value = true;
+    try {
+        await saveJavaAppPipeline({
+            appID: app.value.id,
+            enabled: pipelineForm.enabled,
+            defaultArtifactURL: pipelineForm.defaultArtifactURL.trim(),
+            authHeader: pipelineForm.authHeader.trim() || undefined,
+            nginxSitePath: pipelineForm.nginxSitePath.trim(),
+            nginxBackend: pipelineForm.nginxBackend.trim(),
+            drainSeconds: pipelineForm.drainSeconds,
+            healthCheck: pipelineForm.healthCheck,
+            waitSeconds: pipelineForm.waitSeconds,
+            autoRollback: pipelineForm.autoRollback,
+        });
+        MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
+        await loadPipeline();
+    } finally {
+        savingPipeline.value = false;
+    }
+};
+
+const onTriggerPipeline = async () => {
+    if (!app.value) return;
+    triggeringPipeline.value = true;
+    try {
+        await triggerJavaAppPipeline({
+            appID: app.value.id,
+            artifactURL: pipelineForm.defaultArtifactURL.trim() || undefined,
+        });
+        MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
+        await Promise.all([loadPipeline(), loadBackups()]);
+        emit('close');
+    } finally {
+        triggeringPipeline.value = false;
     }
 };
 

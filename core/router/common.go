@@ -13,5 +13,6 @@ func commonGroups() []CommonRouter {
 		&PanelMCPRouter{},
 		&NodeRouter{},
 		&UserRouter{},
+		&EcosystemRouter{},
 	}
 }

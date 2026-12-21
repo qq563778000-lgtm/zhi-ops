@@ -176,3 +176,21 @@ type JavaAppLogRes struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
 }
+
+type JavaAppPipelineInfo struct {
+	AppID              uint   `json:"appID"`
+	AppName            string `json:"appName"`
+	Enabled            bool   `json:"enabled"`
+	WebhookToken       string `json:"webhookToken"`
+	DefaultArtifactURL string `json:"defaultArtifactURL"`
+	HasAuthHeader      bool   `json:"hasAuthHeader"`
+	NginxSitePath      string `json:"nginxSitePath"`
+	NginxBackend       string `json:"nginxBackend"`
+	DrainSeconds       int    `json:"drainSeconds"`
+	HealthCheck        bool   `json:"healthCheck"`
+	WaitSeconds        int    `json:"waitSeconds"`
+	AutoRollback       bool   `json:"autoRollback"`
+	LastTriggeredAt    string `json:"lastTriggeredAt"`
+	LastStatus         string `json:"lastStatus"`
+	LastMessage        string `json:"lastMessage"`
+}

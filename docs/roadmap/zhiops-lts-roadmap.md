@@ -79,15 +79,15 @@
    - `core.db` 新增 `users` 与 `sso_providers` 表，存量单管理员零侵入保持默认 `super_admin`。
    - 正式启用 `CoreRBACMiddlewares()`（`TeamRBACMiddleware`），内置 `super_admin / ops_admin / developer / auditor` 4 角色，支持按节点分组与附加模块授权；操作与登录审计记录真实用户名。
    - 认证抽象层落地 `core/utils/sso/provider.go` 并提供 OIDC / LDAP / 企业微信 / 飞书配置持久化与前端管理页（`/settings/users`）。
-2. [ ] **Java 应用 + 宿主机 Nginx 轻量级 CI/CD 闭环**（M2-B 待实施）
-   - Java 应用接入 Git Webhook 与制品库（Harbor / Nexus / GitHub Release / S3/MinIO）拉取构建产物。
-   - 打通 Java 实例与宿主机 Nginx Upstream 联动：支持健康检查摘流、滚动/蓝绿零停机发布与一键回滚。
+2. [x] **Java 应用 + 宿主机 Nginx 轻量级 CI/CD 闭环**（M2-B 已完成）
+   - Java 应用升级支持制品库 URL 直接拉取（可选 Authorization 与 SHA256 校验）与持久化 CI/CD 流水线一键触发。
+   - 新增 `agent/utils/nginxupstream` 实现宿主机 Nginx Upstream `down` 标记优雅摘流、`nginx -t` 校验热重载与 `defer` 自动切回流量。
 3. [ ] **跨节点备份治理**
    - 汇总各节点快照/数据库备份状态、定时巡检备份完整性与异机恢复指引。
 
 **方向 B（DesktopOS & 生态增强）**：
 1. [x] **DesktopOS 角色感知**（M2-A 同步完成）：桌面图标、Launchpad、Dock 与顶栏多节点切换器均按 RBAC 角色与授权节点范围动态过滤。
-2. [ ] **动态 Ecosystem 仓库**：将 `frontend/src/views/ecosystem/catalog.ts` 从静态硬编码升级为可配置远程/私有模板源，支持团队自定义 Compose 套件一键上架。
+2. [x] **动态 Ecosystem 仓库**（M2-B 同步完成）：新增 `/core/ecosystem/*` 动态源同步与团队自定义 Compose 套件 CRUD，Ecosystem Hub 自动融合内置/远程/自定义套件并同步至 DesktopOS 桌面。
 
 ---
 

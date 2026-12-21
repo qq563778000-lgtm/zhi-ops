@@ -13,6 +13,10 @@ export interface EcosystemSuiteDef {
     tags: string[];
     summary: string;
     repoUrl: string;
+    origin?: 'builtin' | 'custom' | 'remote';
+    sourceName?: string;
+    rawComposeYaml?: string;
+    rawEnvTemplate?: string;
     buildCompose: (opts: { port: number; dataDir: string; tz: string }) => { compose: string; env: string };
 }
 
@@ -559,14 +563,62 @@ export function resolveComposeStatus(info?: Container.ComposeInfo): 'running' | 
     return 'partial';
 }
 
-export function buildEcosystemDesktopApps(composeItems: Container.ComposeInfo[], hostname: string): OSAppDef[] {
+export function buildSuiteDefFromDTO(dto: {
+    key: string;
+    name: string;
+    category: Exclude<EcosystemCategory, 'all'>;
+    iconKey: string;
+    defaultPort: number;
+    openInNewTab?: boolean;
+    tags: string[];
+    summary: string;
+    repoUrl: string;
+    composeYaml: string;
+    envTemplate: string;
+    origin?: 'custom' | 'remote';
+    sourceName?: string;
+}): EcosystemSuiteDef {
+    return {
+        key: dto.key,
+        name: dto.name,
+        category: dto.category || 'ops',
+        iconKey: dto.iconKey || 'containers',
+        defaultPort: dto.defaultPort || 8080,
+        openInNewTab: Boolean(dto.openInNewTab),
+        tags: dto.tags || [],
+        summary: dto.summary || '',
+        repoUrl: dto.repoUrl || '',
+        origin: dto.origin || 'custom',
+        sourceName: dto.sourceName,
+        rawComposeYaml: dto.composeYaml,
+        rawEnvTemplate: dto.envTemplate,
+        buildCompose: ({ port, dataDir, tz }) => {
+            const baseEnv = `PORT=${port}\nDATA_DIR=${dataDir}\nTZ=${tz}`;
+            const extraEnv = (dto.envTemplate || '').trim();
+            return {
+                env: extraEnv ? `${baseEnv}\n${extraEnv}` : baseEnv,
+                compose: dto.composeYaml,
+            };
+        },
+    };
+}
+
+export function buildEcosystemDesktopApps(
+    composeItems: Container.ComposeInfo[],
+    hostname: string,
+    extraCatalog: EcosystemSuiteDef[] = [],
+): OSAppDef[] {
     const apps: OSAppDef[] = [];
     const byName = new Map<string, Container.ComposeInfo>();
     for (const item of composeItems || []) {
         byName.set(item.name.toLowerCase(), item);
     }
 
-    for (const suite of ECOSYSTEM_CATALOG) {
+    const mergedMap = new Map<string, EcosystemSuiteDef>();
+    for (const suite of ECOSYSTEM_CATALOG) mergedMap.set(suite.key, suite);
+    for (const suite of extraCatalog) mergedMap.set(suite.key, suite);
+
+    for (const suite of mergedMap.values()) {
         const expectedStack = `eco-${suite.key}`;
         const matched = byName.get(expectedStack) || byName.get(suite.key);
         if (!matched) continue;

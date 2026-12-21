@@ -39,11 +39,17 @@
 
             <template #rightToolBar>
                 <TableSearch v-model:searchName="searchQuery" :placeholder="$t('ecosystem.searchPlaceholder')" />
-                <el-button type="primary" plain @click="openCustomAppCreator">
+                <el-button v-permission type="primary" plain @click="openCustomSuiteEditor()">
                     <el-icon class="mr-1"><Plus /></el-icon>
+                    {{ $t('ecosystem.customSuiteBtn') }}
+                </el-button>
+                <el-button v-permission plain @click="openSourcesDialog">
+                    {{ $t('ecosystem.remoteSourcesBtn') }}
+                </el-button>
+                <el-button plain @click="openCustomAppCreator">
                     {{ $t('ecosystem.addCustomShortcut') }}
                 </el-button>
-                <TableRefresh @search="fetchStacks" />
+                <TableRefresh @search="refreshAll" />
             </template>
 
             <template #main>
@@ -63,6 +69,24 @@
                             <div class="eco-card-title-wrap">
                                 <div class="eco-card-title-row">
                                     <h3 class="eco-card-title">{{ suite.name }}</h3>
+                                    <el-tag
+                                        v-if="suite.origin === 'custom'"
+                                        size="small"
+                                        type="primary"
+                                        effect="plain"
+                                        round
+                                    >
+                                        {{ $t('ecosystem.originCustom') }}
+                                    </el-tag>
+                                    <el-tag
+                                        v-else-if="suite.origin === 'remote'"
+                                        size="small"
+                                        type="warning"
+                                        effect="plain"
+                                        round
+                                    >
+                                        {{ suite.sourceName || $t('ecosystem.originRemote') }}
+                                    </el-tag>
                                     <el-tag
                                         v-if="getStatus(suite) === 'running'"
                                         size="small"
@@ -165,8 +189,28 @@
                                     <el-icon class="mr-1"><Promotion /></el-icon>
                                     {{ $t('ecosystem.deploy') }}
                                 </el-button>
-                                <el-button size="small" link @click="openExternalUrl(suite.repoUrl)">
+                                <el-button v-if="suite.repoUrl" size="small" link @click="openExternalUrl(suite.repoUrl)">
                                     {{ $t('ecosystem.projectLink') }}
+                                </el-button>
+                                <el-button
+                                    v-if="suite.origin === 'custom'"
+                                    v-permission
+                                    size="small"
+                                    link
+                                    type="primary"
+                                    @click="openCustomSuiteEditor(suite)"
+                                >
+                                    {{ $t('commons.button.edit') }}
+                                </el-button>
+                                <el-button
+                                    v-if="suite.origin === 'custom'"
+                                    v-permission
+                                    size="small"
+                                    link
+                                    type="danger"
+                                    @click="onDeleteCustomSuite(suite)"
+                                >
+                                    {{ $t('commons.button.delete') }}
                                 </el-button>
                             </template>
                         </div>
@@ -254,6 +298,114 @@
             </template>
         </DialogPro>
 
+        <!-- Custom Compose Suite Editor Dialog -->
+        <DialogPro v-model="suiteEditorVisible" :title="$t('ecosystem.suiteEditorTitle')" size="large">
+            <el-form :model="suiteEditorForm" label-position="top">
+                <el-row :gutter="16">
+                    <el-col :xs="24" :sm="8">
+                        <el-form-item :label="$t('ecosystem.suiteKey')" required>
+                            <el-input
+                                v-model.trim="suiteEditorForm.key"
+                                :disabled="suiteEditorEditing"
+                                placeholder="my-app"
+                            />
+                        </el-form-item>
+                    </el-col>
+                    <el-col :xs="24" :sm="8">
+                        <el-form-item :label="$t('ecosystem.suiteName')" required>
+                            <el-input v-model.trim="suiteEditorForm.name" placeholder="My Internal Service" />
+                        </el-form-item>
+                    </el-col>
+                    <el-col :xs="24" :sm="8">
+                        <el-form-item :label="$t('ecosystem.suiteCategory')" required>
+                            <el-select v-model="suiteEditorForm.category" class="w-full">
+                                <el-option
+                                    v-for="cat in categories.filter((c) => c.value !== 'all')"
+                                    :key="cat.value"
+                                    :label="cat.label"
+                                    :value="cat.value"
+                                />
+                            </el-select>
+                        </el-form-item>
+                    </el-col>
+                </el-row>
+                <el-row :gutter="16">
+                    <el-col :xs="24" :sm="8">
+                        <el-form-item :label="$t('ecosystem.defaultPort')" required>
+                            <el-input-number v-model="suiteEditorForm.defaultPort" :min="1" :max="65535" class="w-full" />
+                        </el-form-item>
+                    </el-col>
+                    <el-col :xs="24" :sm="8">
+                        <el-form-item :label="$t('ecosystem.suiteTags')">
+                            <el-input v-model="suiteEditorTagsText" placeholder="Go, Internal, Web" />
+                        </el-form-item>
+                    </el-col>
+                    <el-col :xs="24" :sm="8">
+                        <el-form-item :label="$t('ecosystem.suiteRepoUrl')">
+                            <el-input v-model.trim="suiteEditorForm.repoUrl" placeholder="https://..." />
+                        </el-form-item>
+                    </el-col>
+                </el-row>
+                <el-form-item :label="$t('ecosystem.suiteSummary')">
+                    <el-input v-model="suiteEditorForm.summary" />
+                </el-form-item>
+                <el-form-item :label="$t('ecosystem.composeYaml')" required>
+                    <div class="w-full">
+                        <div class="text-xs text-gray-400 mb-1">{{ $t('ecosystem.suiteComposeTip') }}</div>
+                        <CodemirrorPro v-model="suiteEditorForm.composeYaml" mode="yaml" :heightDiff="520" />
+                    </div>
+                </el-form-item>
+                <el-form-item :label="$t('ecosystem.envVars')">
+                    <el-input v-model="suiteEditorForm.envTemplate" type="textarea" :rows="2" placeholder="KEY=VALUE" />
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <el-button @click="suiteEditorVisible = false">{{ $t('commons.button.cancel') }}</el-button>
+                <el-button type="primary" :loading="savingSuite" @click="onSaveCustomSuite">
+                    {{ $t('commons.button.confirm') }}
+                </el-button>
+            </template>
+        </DialogPro>
+
+        <!-- Dynamic Remote Sources Dialog -->
+        <DialogPro v-model="sourcesVisible" :title="$t('ecosystem.sourcesTitle')" size="large">
+            <el-alert :title="$t('ecosystem.sourcesTip')" type="info" :closable="false" show-icon class="mb-4" />
+
+            <div class="flex flex-wrap items-center gap-2 mb-3">
+                <el-input v-model.trim="newSourceForm.name" :placeholder="$t('ecosystem.sourceName')" class="w-40" />
+                <el-input v-model.trim="newSourceForm.url" :placeholder="$t('ecosystem.sourceUrl')" class="flex-1 min-w-60" />
+                <el-button type="primary" :loading="savingSource" @click="onAddRemoteSource">
+                    {{ $t('ecosystem.addSource') }}
+                </el-button>
+                <el-button :loading="syncingSources" @click="onSyncSources">
+                    {{ $t('ecosystem.syncSources') }}
+                </el-button>
+            </div>
+
+            <el-table :data="remoteSources" size="small" border>
+                <el-table-column prop="name" :label="$t('ecosystem.sourceName')" width="140" />
+                <el-table-column prop="url" :label="$t('ecosystem.sourceUrl')" min-width="240" show-overflow-tooltip />
+                <el-table-column prop="suiteCount" label="Suites" width="80" align="center" />
+                <el-table-column prop="lastSyncAt" :label="$t('commons.table.date')" width="155" />
+                <el-table-column prop="lastError" :label="$t('commons.table.status')" min-width="140" show-overflow-tooltip>
+                    <template #default="{ row }">
+                        <el-tag v-if="!row.lastError" size="small" type="success">OK</el-tag>
+                        <el-tag v-else size="small" type="danger">{{ row.lastError }}</el-tag>
+                    </template>
+                </el-table-column>
+                <el-table-column :label="$t('commons.table.operate')" width="90" align="center">
+                    <template #default="{ row }">
+                        <el-button link type="danger" size="small" @click="onDeleteRemoteSource(row)">
+                            {{ $t('commons.button.delete') }}
+                        </el-button>
+                    </template>
+                </el-table-column>
+            </el-table>
+            <template #footer>
+                <el-button @click="sourcesVisible = false">{{ $t('commons.button.cancel') }}</el-button>
+            </template>
+        </DialogPro>
+
         <TaskLog ref="taskLogRef" width="70%" @close="onTaskLogClose" />
         <CustomAppModal v-if="!isEmbeddedIframe" />
     </div>
@@ -268,8 +420,17 @@ import TaskLog from '@/components/log/task/index.vue';
 import OsAppIcon from '@/layout/components/DesktopOS/OsAppIcon.vue';
 import CustomAppModal from '@/layout/components/DesktopOS/CustomAppModal.vue';
 import { composeOperate, searchCompose, testCompose, upCompose } from '@/api/modules/container';
+import {
+    deleteEcosystemCustomSuite,
+    deleteEcosystemRemoteSource,
+    getEcosystemCatalog,
+    saveEcosystemCustomSuite,
+    saveEcosystemRemoteSource,
+    type EcosystemSourceDTO,
+} from '@/api/modules/ecosystem';
 import { loadBaseDir } from '@/api/modules/setting';
 import type { Container } from '@/api/interface/container';
+import { ElMessageBox } from 'element-plus';
 import { DesktopStore } from '@/store/modules/desktop';
 import { OS_MSG } from '@/utils/os-bridge';
 import { MsgError, MsgSuccess } from '@/utils/message';
@@ -278,6 +439,7 @@ import i18n from '@/lang';
 import {
     ECOSYSTEM_CATALOG,
     buildEcosystemDesktopApps,
+    buildSuiteDefFromDTO,
     extractPortFromContainers,
     parseEnvPort,
     resolveComposeStatus,
@@ -332,12 +494,26 @@ const getSuitePort = (suite: EcosystemSuiteDef): string => {
     return extractPortFromContainers(stack.containers) || parseEnvPort(stack.env) || String(suite.defaultPort);
 };
 
-const deployedTotal = computed(() => ECOSYSTEM_CATALOG.filter((s) => Boolean(findStack(s))).length);
-const runningTotal = computed(() => ECOSYSTEM_CATALOG.filter((s) => getStatus(s) === 'running').length);
+const dynamicSuites = ref<EcosystemSuiteDef[]>([]);
+const remoteSources = ref<EcosystemSourceDTO[]>([]);
+
+const allSuites = computed<EcosystemSuiteDef[]>(() => {
+    const map = new Map<string, EcosystemSuiteDef>();
+    for (const s of ECOSYSTEM_CATALOG) {
+        map.set(s.key, { ...s, origin: 'builtin' });
+    }
+    for (const s of dynamicSuites.value) {
+        map.set(s.key, s);
+    }
+    return Array.from(map.values());
+});
+
+const deployedTotal = computed(() => allSuites.value.filter((s) => Boolean(findStack(s))).length);
+const runningTotal = computed(() => allSuites.value.filter((s) => getStatus(s) === 'running').length);
 
 const filteredSuites = computed(() => {
     const q = searchQuery.value.trim().toLowerCase();
-    return ECOSYSTEM_CATALOG.filter((suite) => {
+    return allSuites.value.filter((suite) => {
         if (activeCategory.value !== 'all' && suite.category !== activeCategory.value) {
             return false;
         }
@@ -351,9 +527,25 @@ const filteredSuites = computed(() => {
     });
 });
 
+const loadDynamicCatalog = async (sync = false) => {
+    try {
+        const res = await getEcosystemCatalog(sync);
+        const remoteList = (res.data?.remoteSuites || []).map((dto) => buildSuiteDefFromDTO({ ...dto, origin: 'remote' }));
+        const customList = (res.data?.customSuites || []).map((dto) => buildSuiteDefFromDTO({ ...dto, origin: 'custom' }));
+        dynamicSuites.value = [...remoteList, ...customList];
+        remoteSources.value = res.data?.sources || [];
+    } catch {
+        // fallback gracefully to builtin catalog
+    }
+};
+
+const refreshAll = async () => {
+    await Promise.all([loadDynamicCatalog(false), fetchStacks()]);
+};
+
 const notifyParentEcosystemSync = () => {
     const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-    const ecoApps = buildEcosystemDesktopApps(composeList.value, hostname);
+    const ecoApps = buildEcosystemDesktopApps(composeList.value, hostname, dynamicSuites.value);
     desktopStore.setEcosystemWebApps(ecoApps);
     if (isEmbeddedIframe) {
         window.parent.postMessage({ type: OS_MSG.SYNC_ECOSYSTEM }, window.location.origin);
@@ -527,11 +719,145 @@ const confirmUninstall = async () => {
     }
 };
 
+const suiteEditorVisible = ref(false);
+const suiteEditorEditing = ref(false);
+const savingSuite = ref(false);
+const suiteEditorTagsText = ref('');
+const suiteEditorForm = reactive({
+    key: '',
+    name: '',
+    category: 'ops' as Exclude<EcosystemCategory, 'all'>,
+    iconKey: 'containers',
+    defaultPort: 8080,
+    summary: '',
+    repoUrl: '',
+    composeYaml: `services:\n  app:\n    image: nginx:alpine\n    restart: unless-stopped\n    ports:\n      - "\${PORT}:80"\n    environment:\n      - TZ=\${TZ}\n`,
+    envTemplate: '',
+});
+
+const openCustomSuiteEditor = (suite?: EcosystemSuiteDef) => {
+    if (suite) {
+        suiteEditorEditing.value = true;
+        suiteEditorForm.key = suite.key;
+        suiteEditorForm.name = suite.name;
+        suiteEditorForm.category = suite.category;
+        suiteEditorForm.iconKey = suite.iconKey || 'containers';
+        suiteEditorForm.defaultPort = suite.defaultPort;
+        suiteEditorForm.summary = suite.summary;
+        suiteEditorForm.repoUrl = suite.repoUrl;
+        suiteEditorForm.composeYaml = suite.rawComposeYaml || '';
+        suiteEditorForm.envTemplate = suite.rawEnvTemplate || '';
+        suiteEditorTagsText.value = (suite.tags || []).join(', ');
+    } else {
+        suiteEditorEditing.value = false;
+        suiteEditorForm.key = '';
+        suiteEditorForm.name = '';
+        suiteEditorForm.category = 'ops';
+        suiteEditorForm.iconKey = 'containers';
+        suiteEditorForm.defaultPort = 8080;
+        suiteEditorForm.summary = '';
+        suiteEditorForm.repoUrl = '';
+        suiteEditorForm.composeYaml = `services:\n  app:\n    image: nginx:alpine\n    restart: unless-stopped\n    ports:\n      - "\${PORT}:80"\n    environment:\n      - TZ=\${TZ}\n`;
+        suiteEditorForm.envTemplate = '';
+        suiteEditorTagsText.value = '';
+    }
+    suiteEditorVisible.value = true;
+};
+
+const onSaveCustomSuite = async () => {
+    if (!suiteEditorForm.key || !suiteEditorForm.name || !suiteEditorForm.composeYaml.trim()) {
+        MsgError(i18n.global.t('commons.rule.requiredInput'));
+        return;
+    }
+    savingSuite.value = true;
+    try {
+        const tags = suiteEditorTagsText.value
+            .split(/[,，]/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+        await saveEcosystemCustomSuite({
+            key: suiteEditorForm.key.toLowerCase(),
+            name: suiteEditorForm.name,
+            category: suiteEditorForm.category,
+            iconKey: suiteEditorForm.iconKey,
+            defaultPort: suiteEditorForm.defaultPort,
+            tags,
+            summary: suiteEditorForm.summary,
+            repoUrl: suiteEditorForm.repoUrl,
+            composeYaml: suiteEditorForm.composeYaml,
+            envTemplate: suiteEditorForm.envTemplate,
+        });
+        MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
+        suiteEditorVisible.value = false;
+        await loadDynamicCatalog(false);
+    } finally {
+        savingSuite.value = false;
+    }
+};
+
+const onDeleteCustomSuite = async (suite: EcosystemSuiteDef) => {
+    await ElMessageBox.confirm(i18n.global.t('commons.msg.delete'), i18n.global.t('commons.button.delete'), {
+        type: 'warning',
+    });
+    await deleteEcosystemCustomSuite(suite.key);
+    MsgSuccess(i18n.global.t('commons.msg.deleteSuccess'));
+    await loadDynamicCatalog(false);
+};
+
+const sourcesVisible = ref(false);
+const savingSource = ref(false);
+const syncingSources = ref(false);
+const newSourceForm = reactive({ name: '', url: '' });
+
+const openSourcesDialog = async () => {
+    sourcesVisible.value = true;
+    await loadDynamicCatalog(false);
+};
+
+const onAddRemoteSource = async () => {
+    if (!newSourceForm.name || !newSourceForm.url) {
+        MsgError(i18n.global.t('commons.rule.requiredInput'));
+        return;
+    }
+    savingSource.value = true;
+    try {
+        await saveEcosystemRemoteSource({
+            name: newSourceForm.name,
+            url: newSourceForm.url,
+            enabled: true,
+        });
+        newSourceForm.name = '';
+        newSourceForm.url = '';
+        MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
+        await loadDynamicCatalog(true);
+    } finally {
+        savingSource.value = false;
+    }
+};
+
+const onSyncSources = async () => {
+    syncingSources.value = true;
+    try {
+        await loadDynamicCatalog(true);
+        MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
+    } finally {
+        syncingSources.value = false;
+    }
+};
+
+const onDeleteRemoteSource = async (row: EcosystemSourceDTO) => {
+    if (!row.id) return;
+    await deleteEcosystemRemoteSource(row.id);
+    MsgSuccess(i18n.global.t('commons.msg.deleteSuccess'));
+    await loadDynamicCatalog(true);
+};
+
 const onTaskLogClose = () => {
     fetchStacks();
 };
 
 onMounted(async () => {
+    await loadDynamicCatalog(false);
     try {
         const res = await loadBaseDir();
         if (res.data) baseDir.value = res.data;

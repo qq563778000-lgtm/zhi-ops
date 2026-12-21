@@ -45,5 +45,9 @@ func (r *JavaOpsRouter) InitRouter(Router *gin.RouterGroup) {
 		appGroup.GET("/:id/preview", baseApi.PreviewJavaAppScripts)
 		appGroup.POST("/batch-operate", baseApi.BatchOperateJavaApps)
 		appGroup.GET("/:id/health", baseApi.CheckJavaAppHealth)
+		appGroup.GET("/:id/pipeline", baseApi.GetJavaAppPipeline)
+		appGroup.POST("/pipeline", baseApi.SaveJavaAppPipeline)
+		appGroup.POST("/:id/pipeline/rotate", baseApi.RotateJavaAppPipelineToken)
+		appGroup.POST("/pipeline/trigger", baseApi.TriggerJavaAppPipeline)
 	}
 }

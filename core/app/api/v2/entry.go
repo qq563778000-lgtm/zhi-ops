@@ -22,4 +22,5 @@ var (
 	nodeMonitorService        = service.NewINodeMonitorService()
 	nodeOpsService            = service.NewINodeOpsService()
 	userService               = service.NewIUserService()
+	ecosystemService          = service.NewIEcosystemService()
 )

@@ -163,19 +163,47 @@ type JavaAppSwitchModeReq struct {
 }
 
 type JavaAppUpgradeReq struct {
-	ID           uint          `json:"id" validate:"required"`
-	PackagePath  string        `json:"packagePath" validate:"required"`
-	Version      string        `json:"version"`
-	Note         string        `json:"note"`
-	JdkID        *uint         `json:"jdkID"`
-	CustomJava   *string       `json:"customJavaHome"`
-	JvmOpts      *string       `json:"jvmOpts"`
-	ProgramArgs  *string       `json:"programArgs"`
-	EnvVars      []Environment `json:"envVars"`
-	UpdateEnv    bool          `json:"updateEnv"`
-	HealthCheck  bool          `json:"healthCheck"`
-	WaitSeconds  int           `json:"waitSeconds"`
-	AutoRollback bool          `json:"autoRollback"`
+	ID             uint          `json:"id" validate:"required"`
+	PackagePath    string        `json:"packagePath"`
+	ArtifactURL    string        `json:"artifactURL"`
+	AuthHeader     string        `json:"authHeader"`
+	ExpectedSHA256 string        `json:"expectedSha256"`
+	Version        string        `json:"version"`
+	Note           string        `json:"note"`
+	JdkID          *uint         `json:"jdkID"`
+	CustomJava     *string       `json:"customJavaHome"`
+	JvmOpts        *string       `json:"jvmOpts"`
+	ProgramArgs    *string       `json:"programArgs"`
+	EnvVars        []Environment `json:"envVars"`
+	UpdateEnv      bool          `json:"updateEnv"`
+	HealthCheck    bool          `json:"healthCheck"`
+	WaitSeconds    int           `json:"waitSeconds"`
+	AutoRollback   bool          `json:"autoRollback"`
+	NginxSitePath  string        `json:"nginxSitePath"`
+	NginxBackend   string        `json:"nginxBackend"`
+	DrainSeconds   int           `json:"drainSeconds"`
+}
+
+type JavaAppPipelineSaveReq struct {
+	AppID              uint   `json:"appID" validate:"required"`
+	Enabled            bool   `json:"enabled"`
+	DefaultArtifactURL string `json:"defaultArtifactURL"`
+	AuthHeader         string `json:"authHeader"`
+	ClearAuthHeader    bool   `json:"clearAuthHeader"`
+	NginxSitePath      string `json:"nginxSitePath"`
+	NginxBackend       string `json:"nginxBackend"`
+	DrainSeconds       int    `json:"drainSeconds"`
+	HealthCheck        bool   `json:"healthCheck"`
+	WaitSeconds        int    `json:"waitSeconds"`
+	AutoRollback       bool   `json:"autoRollback"`
+}
+
+type JavaAppPipelineTriggerReq struct {
+	AppID          uint   `json:"appID" validate:"required"`
+	ArtifactURL    string `json:"artifactURL"`
+	ExpectedSHA256 string `json:"expectedSha256"`
+	Version        string `json:"version"`
+	Note           string `json:"note"`
 }
 
 type JavaAppRollbackReq struct {
