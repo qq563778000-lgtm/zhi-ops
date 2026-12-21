@@ -6,6 +6,8 @@ func TestIsFrontendPath(t *testing.T) {
 	allowed := []string{
 		"/ecosystem",
 		"/ecosystem/",
+		"/nodes",
+		"/nodes/",
 		"/apps/all",
 		"/hosts/monitor/export",
 		"/websites/dns-record",
