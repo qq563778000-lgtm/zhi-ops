@@ -205,7 +205,7 @@ const onRollback = async (row: Setting.UpgradeLogItem) => {
         } finally {
             loading.value = false;
         }
-    });
+    }).catch(() => {});
 };
 
 const handleClose = () => {

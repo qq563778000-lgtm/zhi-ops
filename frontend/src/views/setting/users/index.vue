@@ -21,16 +21,16 @@
             </template>
 
             <template v-if="activeTab === 'users'" #rightToolBar>
-                <el-select v-model="searchRole" clearable class="p-w-200" @change="search()">
+                <el-select v-model="searchRole" clearable class="p-w-200" @change="onFilterSearch()">
                     <template #prefix>{{ $t('userMgr.role') }}</template>
                     <el-option v-for="r in rolesMeta.roles" :key="r.code" :label="roleDisplayName(r)" :value="r.code" />
                 </el-select>
-                <el-select v-model="searchStatus" clearable class="p-w-200" @change="search()">
+                <el-select v-model="searchStatus" clearable class="p-w-200" @change="onFilterSearch()">
                     <template #prefix>{{ $t('commons.table.status') }}</template>
                     <el-option :label="$t('userMgr.enabled')" value="enabled" />
                     <el-option :label="$t('userMgr.disabled')" value="disabled" />
                 </el-select>
-                <TableSearch v-model:searchName="searchInfo" @search="search()" />
+                <TableSearch v-model:searchName="searchInfo" @search="onFilterSearch()" />
                 <TableRefresh @search="search()" />
             </template>
 
@@ -44,7 +44,7 @@
                                     {{ r.code }}
                                 </el-tag>
                             </div>
-                            <div class="text-xs text-gray-500 leading-5">
+                            <div class="role-card-desc">
                                 {{ isZh ? r.descZH : r.descEN }}
                             </div>
                         </el-card>
@@ -328,7 +328,7 @@ const searchStatus = ref('');
 const paginationConfig = reactive({
     cacheSizeKey: 'user-page-size',
     currentPage: 1,
-    pageSize: 20,
+    pageSize: Number(localStorage.getItem('user-page-size')) || 20,
     total: 0,
 });
 
@@ -383,6 +383,11 @@ const roleTagType = (code: string) => {
         default:
             return 'info';
     }
+};
+
+const onFilterSearch = async () => {
+    paginationConfig.currentPage = 1;
+    await search();
 };
 
 const search = async () => {
@@ -502,14 +507,20 @@ const onToggleStatus = async (row: UserMgr.UserInfo, enabled: boolean) => {
 };
 
 const onResetPassword = async (row: UserMgr.UserInfo) => {
-    const { value } = await ElMessageBox.prompt(
-        i18n.global.t('userMgr.resetPasswordPrompt', [row.username]),
-        i18n.global.t('userMgr.resetPassword'),
-        {
-            inputType: 'password',
-            inputValidator: (v) => (v && v.length >= 6 ? true : i18n.global.t('commons.rule.requiredInput')),
-        },
-    );
+    let value = '';
+    try {
+        const res = await ElMessageBox.prompt(
+            i18n.global.t('userMgr.resetPasswordPrompt', [row.username]),
+            i18n.global.t('userMgr.resetPassword'),
+            {
+                inputType: 'password',
+                inputValidator: (v) => (v && v.length >= 6 ? true : i18n.global.t('commons.rule.requiredInput')),
+            },
+        );
+        value = res.value;
+    } catch {
+        return;
+    }
     await resetUserPassword(row.id, value);
     MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
 };
@@ -517,9 +528,17 @@ const onResetPassword = async (row: UserMgr.UserInfo) => {
 const onDeleteUsers = async (row: UserMgr.UserInfo | null) => {
     const ids = row ? [row.id] : selects.value.map((s) => s.id);
     if (ids.length === 0) return;
-    await ElMessageBox.confirm(i18n.global.t('userMgr.deleteConfirm', [ids.length]), i18n.global.t('commons.button.delete'), {
-        type: 'warning',
-    });
+    try {
+        await ElMessageBox.confirm(
+            i18n.global.t('userMgr.deleteConfirm', [ids.length]),
+            i18n.global.t('commons.button.delete'),
+            {
+                type: 'warning',
+            },
+        );
+    } catch {
+        return;
+    }
     await deleteUsers(ids);
     MsgSuccess(i18n.global.t('commons.msg.deleteSuccess'));
     await search();
@@ -567,6 +586,12 @@ onMounted(async () => {
 
 .role-card {
     border-radius: 8px;
+}
+
+.role-card-desc {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--el-text-color-secondary);
 }
 
 .sso-grid {

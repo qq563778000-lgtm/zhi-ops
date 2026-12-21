@@ -651,6 +651,7 @@ import { copyText } from '@/utils/clipboard';
 import { MsgError, MsgSuccess } from '@/utils/message';
 import { ElMessageBox } from 'element-plus';
 import i18n from '@/lang';
+import { newUUID } from '@/utils/id';
 
 const copilotRef = ref();
 const openNginxConfReview = () => {
@@ -667,7 +668,6 @@ const openNginxLogDiagnose = () => {
         context: logContent.value,
     });
 };
-import { newUUID } from '@/utils/id';
 
 const route = useRoute();
 const router = useRouter();

@@ -27,7 +27,7 @@
                 </el-form-item>
 
                 <el-form-item :label="$t('nodeMgr.upgradeTargetTag')">
-                    <el-input v-model="form.version" placeholder="v2.0.1 / edge" clearable />
+                    <el-input v-model="form.version" placeholder="v2.1.0 / edge" clearable />
                 </el-form-item>
 
                 <el-form-item :label="$t('nodeMgr.upgradeConcurrency')">
@@ -160,6 +160,7 @@ const form = reactive<{
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let pollTicks = 0;
+let pollInFlight = false;
 
 const ACTIVE_STATES = new Set([
     'downloading_master',
@@ -204,12 +205,22 @@ const startPolling = () => {
     pollTicks = 0;
     polling.value = true;
     pollTimer = setInterval(async () => {
-        pollTicks++;
-        await loadStatuses(true);
-        const anyActive = rows.value.some((r) => ACTIVE_STATES.has(r.state));
-        if (!anyActive || pollTicks >= 90) {
+        if (!open.value) {
             stopPolling();
-            emit('upgraded');
+            return;
+        }
+        if (pollInFlight) return;
+        pollInFlight = true;
+        pollTicks++;
+        try {
+            await loadStatuses(true);
+            const anyActive = rows.value.some((r) => ACTIVE_STATES.has(r.state));
+            if (!anyActive || pollTicks >= 90) {
+                stopPolling();
+                emit('upgraded');
+            }
+        } finally {
+            pollInFlight = false;
         }
     }, 3000);
 };
@@ -230,9 +241,10 @@ const restoreTableSelection = async (idsToSelect: number[]) => {
 const loadStatuses = async (silent = false) => {
     if (!silent) refreshing.value = true;
     try {
-        const keepIds = selectedIds.value.length > 0 ? [...selectedIds.value] : [...presetIds.value];
+        const keepIds = presetIds.value.length > 0 ? [...presetIds.value] : [...selectedIds.value];
         const res = await getNodesUpgradeStatus([]);
         rows.value = res.data || [];
+        presetIds.value = [];
         if (keepIds.length > 0) {
             await restoreTableSelection(keepIds);
         }
@@ -258,11 +270,15 @@ const acceptParams = async (ids: number[] = []) => {
 
 const onStartUpgrade = async () => {
     if (selectedIds.value.length === 0) return;
-    await ElMessageBox.confirm(
-        i18n.global.t('nodeMgr.batchUpgradeConfirm', [selectedIds.value.length]),
-        i18n.global.t('nodeMgr.remoteUpgrade'),
-        { type: 'warning' },
-    );
+    try {
+        await ElMessageBox.confirm(
+            i18n.global.t('nodeMgr.batchUpgradeConfirm', [selectedIds.value.length]),
+            i18n.global.t('nodeMgr.remoteUpgrade'),
+            { type: 'warning' },
+        );
+    } catch {
+        return;
+    }
     submitting.value = true;
     try {
         const res = await batchUpgradeNodes({
@@ -288,11 +304,15 @@ const onStartUpgrade = async () => {
 const onRollback = async (row: NodeMgr.RemoteNodeUpgradeStatus) => {
     const latest = row.backups?.[0];
     if (!latest) return;
-    await ElMessageBox.confirm(
-        i18n.global.t('nodeMgr.remoteRollbackConfirm', [row.nodeName, latest.name]),
-        i18n.global.t('nodeMgr.remoteRollback'),
-        { type: 'warning' },
-    );
+    try {
+        await ElMessageBox.confirm(
+            i18n.global.t('nodeMgr.remoteRollbackConfirm', [row.nodeName, latest.name]),
+            i18n.global.t('nodeMgr.remoteRollback'),
+            { type: 'warning' },
+        );
+    } catch {
+        return;
+    }
     await rollbackRemoteNode({
         nodeID: row.nodeID,
         backupDir: latest.path,
@@ -319,5 +339,13 @@ defineExpose({ acceptParams });
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 8px 16px;
+}
+
+.text-primary {
+    color: var(--el-color-primary);
+}
+
+.text-danger {
+    color: var(--el-color-danger);
 }
 </style>

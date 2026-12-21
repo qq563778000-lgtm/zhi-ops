@@ -2,13 +2,12 @@
     <DrawerPro
         v-model="drawerVisible"
         :header="$t('commons.button.upgrade')"
-        :close-on-click-modal="!upgrading"
-        :show-close="!upgrading"
+        :auto-close="!upgrading"
         @close="handleClose"
         size="large"
     >
         <div v-if="upgradeInfo" class="upgrade-container">
-            <el-descriptions :column="2" border size="small" class="mb-4">
+            <el-descriptions :column="isMobile ? 1 : 2" border size="small" class="mb-4">
                 <el-descriptions-item :label="$t('setting.versionItem')">
                     <span>{{ upgradeInfo.currentVersion || '-' }}</span>
                     <el-tag v-if="upgradeInfo.currentSha256" size="small" type="info" class="ml-2 font-mono">
@@ -104,7 +103,7 @@ import { computed, onBeforeUnmount, ref } from 'vue';
 import { useGlobalStore } from '@/composables/useGlobalStore';
 import { ElMessageBox } from 'element-plus';
 
-const { isLoading, isOnRestart, hasNewVersion } = useGlobalStore();
+const { isLoading, isOnRestart, hasNewVersion, isMobile } = useGlobalStore();
 
 const drawerVisible = ref(false);
 const upgradeInfo = ref<Setting.UpgradeInfo | null>(null);
@@ -261,7 +260,7 @@ const onUpgrade = async () => {
                 logs: [],
             };
         }
-    });
+    }).catch(() => {});
 };
 
 onBeforeUnmount(() => {

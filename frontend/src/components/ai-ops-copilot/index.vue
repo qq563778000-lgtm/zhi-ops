@@ -12,7 +12,7 @@
                     <el-select
                         v-model="selectedAccountId"
                         size="small"
-                        class="w-48"
+                        class="copilot-select-account"
                         :placeholder="$t('aiOps.selectAccount')"
                         @change="onAccountChange"
                     >
@@ -28,8 +28,9 @@
                         size="small"
                         filterable
                         allow-create
-                        class="w-56"
+                        class="copilot-select-model"
                         :placeholder="$t('aiOps.selectModel')"
+                        @change="onModelChange"
                     >
                         <el-option v-for="m in models" :key="m.id" :label="m.name || m.id" :value="m.id" />
                     </el-select>
@@ -148,6 +149,7 @@ const accounts = ref<AI.AgentAccountItem[]>([]);
 const models = ref<AI.AgentAccountModel[]>([]);
 const selectedAccountId = ref<number | undefined>();
 const selectedModel = ref('');
+const loadedNode = ref('');
 
 const quickFindings = ref<QuickFinding[]>([]);
 const messages = ref<ModelChatMessage[]>([]);
@@ -178,18 +180,27 @@ const loadModelsForAccount = async (accountId: number) => {
 
 const loadAccounts = async () => {
     loadingAccounts.value = true;
+    const node = globalStore.currentNode || 'local';
     try {
         const res = await pageAgentAccounts({ page: 1, pageSize: 50, provider: '', name: '' });
         const all = res.data?.items || [];
         accounts.value = all.filter((acc) => !acc.apiType || supportsModelChat(acc.apiType));
+        loadedNode.value = node;
         if (accounts.value.length > 0) {
             const savedId = Number(localStorage.getItem(STORAGE_ACCOUNT_KEY) || 0);
             const matched = accounts.value.find((a) => a.id === savedId) || accounts.value[0];
             selectedAccountId.value = matched.id;
             await loadModelsForAccount(matched.id);
+        } else {
+            selectedAccountId.value = undefined;
+            selectedModel.value = '';
+            models.value = [];
         }
     } catch {
         accounts.value = [];
+        selectedAccountId.value = undefined;
+        selectedModel.value = '';
+        models.value = [];
     } finally {
         loadingAccounts.value = false;
     }
@@ -199,6 +210,12 @@ const onAccountChange = async (val: number) => {
     localStorage.setItem(STORAGE_ACCOUNT_KEY, String(val));
     selectedModel.value = '';
     await loadModelsForAccount(val);
+};
+
+const onModelChange = (val: string) => {
+    if (val && val.trim()) {
+        localStorage.setItem(STORAGE_MODEL_KEY, val.trim());
+    }
 };
 
 const abortStream = () => {
@@ -221,7 +238,7 @@ const streamTurn = async (promptText: string, appendTurn: boolean) => {
         reasoningText.value = '';
     } else {
         messages.value.push({ role: 'user', content: promptText });
-        answerText.value += `\n\n---\n\n**追问**: ${promptText}\n\n`;
+        answerText.value += `\n\n---\n\n**${i18n.global.t('aiOps.followupLabel')}**: ${promptText}\n\n`;
     }
 
     errorMsg.value = '';
@@ -298,7 +315,8 @@ const acceptParams = async (params: {
     followupInput.value = '';
     open.value = true;
 
-    if (accounts.value.length === 0) {
+    const activeNode = globalStore.currentNode || 'local';
+    if (accounts.value.length === 0 || loadedNode.value !== activeNode) {
         await loadAccounts();
     }
     if (params.autoStart !== false && canChat.value) {
@@ -331,6 +349,16 @@ defineExpose({ acceptParams });
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+}
+
+.copilot-select-account {
+    width: 192px;
+    max-width: 100%;
+}
+
+.copilot-select-model {
+    width: 224px;
+    max-width: 100%;
 }
 
 .section-label {

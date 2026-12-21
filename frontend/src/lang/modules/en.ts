@@ -9422,6 +9422,7 @@ const message = {
         analyzing: 'Streaming root-cause analysis and remediation steps',
         emptyHint: 'Select a model account and click Run AI Diagnosis to generate a report',
         followupPlaceholder: 'Ask a follow-up question (e.g., exact shell commands or config snippet)...',
+        followupLabel: 'Follow-up',
         send: 'Send',
     },
 };

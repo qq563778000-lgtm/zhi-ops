@@ -69,54 +69,56 @@
                             <div class="eco-card-title-wrap">
                                 <div class="eco-card-title-row">
                                     <h3 class="eco-card-title">{{ suite.name }}</h3>
-                                    <el-tag
-                                        v-if="suite.origin === 'custom'"
-                                        size="small"
-                                        type="primary"
-                                        effect="plain"
-                                        round
-                                    >
-                                        {{ $t('ecosystem.originCustom') }}
-                                    </el-tag>
-                                    <el-tag
-                                        v-else-if="suite.origin === 'remote'"
-                                        size="small"
-                                        type="warning"
-                                        effect="plain"
-                                        round
-                                    >
-                                        {{ suite.sourceName || $t('ecosystem.originRemote') }}
-                                    </el-tag>
-                                    <el-tag
-                                        v-if="getStatus(suite) === 'running'"
-                                        size="small"
-                                        type="success"
-                                        effect="light"
-                                        round
-                                    >
-                                        {{ $t('ecosystem.statusRunning') }}
-                                    </el-tag>
-                                    <el-tag
-                                        v-else-if="getStatus(suite) === 'partial'"
-                                        size="small"
-                                        type="warning"
-                                        effect="light"
-                                        round
-                                    >
-                                        {{ $t('ecosystem.statusPartial') }}
-                                    </el-tag>
-                                    <el-tag
-                                        v-else-if="getStatus(suite) === 'stopped'"
-                                        size="small"
-                                        type="info"
-                                        effect="light"
-                                        round
-                                    >
-                                        {{ $t('ecosystem.statusStopped') }}
-                                    </el-tag>
-                                    <el-tag v-else size="small" effect="plain" round>
-                                        {{ $t('ecosystem.statusAvailable') }}
-                                    </el-tag>
+                                    <div class="eco-card-badges">
+                                        <el-tag
+                                            v-if="suite.origin === 'custom'"
+                                            size="small"
+                                            type="primary"
+                                            effect="plain"
+                                            round
+                                        >
+                                            {{ $t('ecosystem.originCustom') }}
+                                        </el-tag>
+                                        <el-tag
+                                            v-else-if="suite.origin === 'remote'"
+                                            size="small"
+                                            type="warning"
+                                            effect="plain"
+                                            round
+                                        >
+                                            {{ suite.sourceName || $t('ecosystem.originRemote') }}
+                                        </el-tag>
+                                        <el-tag
+                                            v-if="getStatus(suite) === 'running'"
+                                            size="small"
+                                            type="success"
+                                            effect="light"
+                                            round
+                                        >
+                                            {{ $t('ecosystem.statusRunning') }}
+                                        </el-tag>
+                                        <el-tag
+                                            v-else-if="getStatus(suite) === 'partial'"
+                                            size="small"
+                                            type="warning"
+                                            effect="light"
+                                            round
+                                        >
+                                            {{ $t('ecosystem.statusPartial') }}
+                                        </el-tag>
+                                        <el-tag
+                                            v-else-if="getStatus(suite) === 'stopped'"
+                                            size="small"
+                                            type="info"
+                                            effect="light"
+                                            round
+                                        >
+                                            {{ $t('ecosystem.statusStopped') }}
+                                        </el-tag>
+                                        <el-tag v-else size="small" effect="plain" round>
+                                            {{ $t('ecosystem.statusAvailable') }}
+                                        </el-tag>
+                                    </div>
                                 </div>
                                 <div class="eco-card-meta font-mono-num">
                                     <span>{{ $t('ecosystem.defaultPort') }}: {{ getSuitePort(suite) }}</span>
@@ -389,8 +391,9 @@
                 <el-table-column prop="lastSyncAt" :label="$t('commons.table.date')" width="155" />
                 <el-table-column prop="lastError" :label="$t('commons.table.status')" min-width="140" show-overflow-tooltip>
                     <template #default="{ row }">
-                        <el-tag v-if="!row.lastError" size="small" type="success">OK</el-tag>
-                        <el-tag v-else size="small" type="danger">{{ row.lastError }}</el-tag>
+                        <el-tag v-if="row.lastError" size="small" type="danger">{{ row.lastError }}</el-tag>
+                        <el-tag v-else-if="row.lastSyncAt" size="small" type="success">OK</el-tag>
+                        <span v-else class="text-xs text-gray-400">-</span>
                     </template>
                 </el-table-column>
                 <el-table-column :label="$t('commons.table.operate')" width="90" align="center">
@@ -432,6 +435,7 @@ import { loadBaseDir } from '@/api/modules/setting';
 import type { Container } from '@/api/interface/container';
 import { ElMessageBox } from 'element-plus';
 import { DesktopStore } from '@/store/modules/desktop';
+import { GlobalStore } from '@/store';
 import { OS_MSG } from '@/utils/os-bridge';
 import { MsgError, MsgSuccess } from '@/utils/message';
 import { newUUID } from '@/utils/id';
@@ -448,6 +452,7 @@ import {
 } from './catalog';
 
 const desktopStore = DesktopStore();
+const globalStore = GlobalStore();
 const isEmbeddedIframe = typeof window !== 'undefined' && window.self !== window.top;
 
 const loading = ref(false);
@@ -580,9 +585,13 @@ const openCustomAppCreator = () => {
 };
 
 const openSuiteWebUI = (suite: EcosystemSuiteDef) => {
-    const hostname = window.location.hostname;
+    const rawHost =
+        globalStore.currentNode && globalStore.currentNode !== 'local' && globalStore.currentNodeAddr
+            ? globalStore.currentNodeAddr.trim()
+            : window.location.hostname;
+    const formattedHost = rawHost.includes(':') && !rawHost.startsWith('[') ? `[${rawHost}]` : rawHost;
     const port = getSuitePort(suite);
-    const url = `http://${hostname}:${port}`;
+    const url = `http://${formattedHost}:${port}`;
     window.open(url, '_blank', 'noopener,noreferrer');
 };
 
@@ -796,9 +805,13 @@ const onSaveCustomSuite = async () => {
 };
 
 const onDeleteCustomSuite = async (suite: EcosystemSuiteDef) => {
-    await ElMessageBox.confirm(i18n.global.t('commons.msg.delete'), i18n.global.t('commons.button.delete'), {
-        type: 'warning',
-    });
+    try {
+        await ElMessageBox.confirm(i18n.global.t('commons.msg.delete'), i18n.global.t('commons.button.delete'), {
+            type: 'warning',
+        });
+    } catch {
+        return;
+    }
     await deleteEcosystemCustomSuite(suite.key);
     MsgSuccess(i18n.global.t('commons.msg.deleteSuccess'));
     await loadDynamicCatalog(false);
@@ -959,6 +972,15 @@ onMounted(async () => {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+}
+
+.eco-card-badges {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+    flex-shrink: 0;
 }
 
 .eco-card-title {

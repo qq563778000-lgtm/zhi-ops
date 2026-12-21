@@ -7,6 +7,9 @@ import (
 )
 
 func (b *BaseApi) GetNodesUpgradeStatus(c *gin.Context) {
+	if !requireUpgradeAdmin(c) {
+		return
+	}
 	var req dto.NodeIDsReq
 	_ = c.ShouldBindJSON(&req)
 	res, err := nodeOpsService.GetNodesUpgradeStatus(req.IDs)

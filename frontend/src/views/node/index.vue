@@ -210,7 +210,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessageBox } from 'element-plus';
 import GroupDialog from '@/components/group/index.vue';
 import OperateDrawer from './components/operate-drawer.vue';
@@ -463,13 +463,22 @@ const onCheckHealth = async (ids?: number[]) => {
 };
 
 const onDelete = async (row: NodeMgr.NodeInfo | null) => {
-    const ids = row ? [row.id] : selects.value.map((s) => s.id);
+    const targets = row ? [row] : selects.value;
+    const ids = targets.map((s) => s.id);
     if (ids.length === 0) return;
-    await ElMessageBox.confirm(i18n.global.t('nodeMgr.deleteConfirm', [ids.length]), i18n.global.t('commons.button.delete'), {
-        type: 'warning',
-    });
+    try {
+        await ElMessageBox.confirm(
+            i18n.global.t('nodeMgr.deleteConfirm', [ids.length]),
+            i18n.global.t('commons.button.delete'),
+            {
+                type: 'warning',
+            },
+        );
+    } catch {
+        return;
+    }
     await deleteNodes(ids);
-    if (row && globalStore.currentNode === row.name) {
+    if (targets.some((item) => item.name === globalStore.currentNode)) {
         globalStore.currentNode = 'local';
         globalStore.currentNodeAddr = '';
     }
@@ -498,6 +507,17 @@ const buttons = [
         click: (row: NodeMgr.NodeInfo) => onDelete(row),
     },
 ];
+
+watch(
+    () => route.query.tab,
+    (rawTab) => {
+        const queryTab = String(rawTab || '').trim();
+        if ((queryTab === 'alerts' || queryTab === 'nodes' || queryTab === 'overview') && queryTab !== activeTab.value) {
+            activeTab.value = queryTab;
+            onTabChange(queryTab);
+        }
+    },
+);
 
 onMounted(async () => {
     const queryTab = String(route.query.tab || '').trim();

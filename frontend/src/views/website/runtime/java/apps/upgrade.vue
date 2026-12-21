@@ -12,7 +12,11 @@
                     class="mb-4"
                 />
 
-                <el-form :model="upgradeForm" label-width="150px" label-position="left">
+                <el-form
+                    :model="upgradeForm"
+                    :label-width="isMobile ? undefined : '150px'"
+                    :label-position="isMobile ? 'top' : 'left'"
+                >
                     <el-form-item :label="$t('javaOps.currentVersion')">
                         <el-tag>{{ app?.version || '-' }}</el-tag>
                         <span class="ml-2 text-xs text-gray-400">{{ app?.packagePath || '-' }}</span>
@@ -90,9 +94,13 @@
                             </el-select>
                         </el-form-item>
                         <el-form-item :label="$t('javaOps.nginxBackend')">
-                            <div class="flex items-center gap-3 w-full">
-                                <el-input v-model="upgradeForm.nginxBackend" placeholder="127.0.0.1:8080" />
-                                <span class="text-xs text-gray-500 whitespace-nowrap">{{ $t('javaOps.drainSeconds') }}</span>
+                            <div class="flex flex-wrap items-center gap-3 w-full">
+                                <el-input
+                                    v-model="upgradeForm.nginxBackend"
+                                    class="flex-1 min-w-[160px]"
+                                    placeholder="127.0.0.1:8080"
+                                />
+                                <span class="text-xs java-sub-text whitespace-nowrap">{{ $t('javaOps.drainSeconds') }}</span>
                                 <el-input-number v-model="upgradeForm.drainSeconds" :min="0" :max="60" size="small" />
                             </div>
                         </el-form-item>
@@ -187,7 +195,12 @@
             <el-tab-pane :label="$t('javaOps.pipelineTab')" name="pipeline">
                 <el-alert :title="$t('javaOps.pipelineTip')" type="info" show-icon :closable="false" class="mb-4" />
 
-                <el-form :model="pipelineForm" label-width="160px" label-position="left" v-loading="loadingPipeline">
+                <el-form
+                    :model="pipelineForm"
+                    :label-width="isMobile ? undefined : '160px'"
+                    :label-position="isMobile ? 'top' : 'left'"
+                    v-loading="loadingPipeline"
+                >
                     <el-form-item :label="$t('javaOps.artifactURL')">
                         <el-input
                             v-model="pipelineForm.defaultArtifactURL"
@@ -220,9 +233,13 @@
                         </el-select>
                     </el-form-item>
                     <el-form-item :label="$t('javaOps.nginxBackend')">
-                        <div class="flex items-center gap-3 w-full">
-                            <el-input v-model="pipelineForm.nginxBackend" placeholder="127.0.0.1:8080" />
-                            <span class="text-xs text-gray-500 whitespace-nowrap">{{ $t('javaOps.drainSeconds') }}</span>
+                        <div class="flex flex-wrap items-center gap-3 w-full">
+                            <el-input
+                                v-model="pipelineForm.nginxBackend"
+                                class="flex-1 min-w-[160px]"
+                                placeholder="127.0.0.1:8080"
+                            />
+                            <span class="text-xs java-sub-text whitespace-nowrap">{{ $t('javaOps.drainSeconds') }}</span>
                             <el-input-number v-model="pipelineForm.drainSeconds" :min="0" :max="60" size="small" />
                         </div>
                     </el-form-item>
@@ -275,9 +292,12 @@ import type { HostNginx } from '@/api/interface/host-nginx';
 import { uploadFileData } from '@/api/modules/files';
 import FileList from '@/components/file-list/index.vue';
 import CopyButton from '@/components/copy-button/index.vue';
-import { MsgSuccess } from '@/utils/message';
+import { useGlobalStore } from '@/composables/useGlobalStore';
+import { MsgError, MsgSuccess } from '@/utils/message';
 import { ElMessageBox } from 'element-plus';
 import i18n from '@/lang';
+
+const { isMobile } = useGlobalStore();
 
 const emit = defineEmits(['close']);
 const open = ref(false);
@@ -484,11 +504,16 @@ const onSavePipeline = async () => {
 
 const onTriggerPipeline = async () => {
     if (!app.value) return;
+    const artifactURL = pipelineForm.defaultArtifactURL.trim() || pipelineMeta.value?.defaultArtifactURL || '';
+    if (!artifactURL) {
+        MsgError(i18n.global.t('commons.rule.requiredInput'));
+        return;
+    }
     triggeringPipeline.value = true;
     try {
         await triggerJavaAppPipeline({
             appID: app.value.id,
-            artifactURL: pipelineForm.defaultArtifactURL.trim() || undefined,
+            artifactURL,
         });
         MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
         await Promise.all([loadPipeline(), loadBackups()]);
@@ -500,11 +525,15 @@ const onTriggerPipeline = async () => {
 
 const handleRollback = async (bk: JavaOps.JavaAppBackupInfo) => {
     if (!app.value) return;
-    await ElMessageBox.confirm(
-        i18n.global.t('javaOps.rollbackConfirm', [bk.version || bk.backupID]),
-        i18n.global.t('commons.msg.infoTitle'),
-        { type: 'warning' },
-    );
+    try {
+        await ElMessageBox.confirm(
+            i18n.global.t('javaOps.rollbackConfirm', [bk.version || bk.backupID]),
+            i18n.global.t('commons.msg.infoTitle'),
+            { type: 'warning' },
+        );
+    } catch {
+        return;
+    }
     await rollbackJavaApp({
         id: app.value.id,
         backupID: bk.backupID,
@@ -518,9 +547,13 @@ const handleRollback = async (bk: JavaOps.JavaAppBackupInfo) => {
 
 const handleDeleteBackup = async (bk: JavaOps.JavaAppBackupInfo) => {
     if (!app.value) return;
-    await ElMessageBox.confirm(i18n.global.t('commons.msg.delete'), i18n.global.t('commons.msg.infoTitle'), {
-        type: 'warning',
-    });
+    try {
+        await ElMessageBox.confirm(i18n.global.t('commons.msg.delete'), i18n.global.t('commons.msg.infoTitle'), {
+            type: 'warning',
+        });
+    } catch {
+        return;
+    }
     await deleteJavaAppBackup(app.value.id, bk.backupID);
     MsgSuccess(i18n.global.t('commons.msg.deleteSuccess'));
     await loadBackups();
@@ -540,3 +573,9 @@ const formatSize = (bytes: number) => {
 
 defineExpose({ acceptParams });
 </script>
+
+<style scoped lang="scss">
+.java-sub-text {
+    color: var(--el-text-color-secondary);
+}
+</style>

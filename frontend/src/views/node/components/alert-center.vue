@@ -83,11 +83,11 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <span class="section-title">{{ $t('nodeMgr.alertEvents') }}</span>
                     <div class="flex flex-wrap items-center gap-2">
-                        <el-select v-model="eventFilter.status" clearable size="small" class="w-32" @change="loadEvents">
+                        <el-select v-model="eventFilter.status" clearable size="small" class="w-32" @change="onFilterEvents">
                             <el-option :label="$t('nodeMgr.eventStatusFiring')" value="firing" />
                             <el-option :label="$t('nodeMgr.eventStatusResolved')" value="resolved" />
                         </el-select>
-                        <el-select v-model="eventFilter.eventType" clearable size="small" class="w-36" @change="loadEvents">
+                        <el-select v-model="eventFilter.eventType" clearable size="small" class="w-36" @change="onFilterEvents">
                             <el-option :label="$t('nodeMgr.eventOffline')" value="offline" />
                             <el-option :label="$t('nodeMgr.eventRecovered')" value="recovered" />
                             <el-option :label="$t('nodeMgr.eventCpuHigh')" value="cpu_high" />
@@ -150,7 +150,7 @@
                     v-model:page-size="eventPage.pageSize"
                     :total="eventPage.total"
                     layout="total, prev, pager, next"
-                    small
+                    size="small"
                     @current-change="loadEvents"
                 />
             </div>
@@ -327,6 +327,11 @@ const loadEvents = async () => {
     eventPage.total = res.data?.total || 0;
 };
 
+const onFilterEvents = async () => {
+    eventPage.page = 1;
+    await loadEvents();
+};
+
 const refresh = async () => {
     loading.value = true;
     try {
@@ -403,15 +408,19 @@ const onSaveChannel = async () => {
 };
 
 const onToggleChannel = async (row: NodeMgr.NodeAlertChannelInfo) => {
-    await updateNodeAlertChannel({
-        id: row.id,
-        name: row.name,
-        type: row.type,
-        enabled: row.enabled,
-        endpoint: row.endpoint,
-        description: row.description,
-    });
-    MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
+    try {
+        await updateNodeAlertChannel({
+            id: row.id,
+            name: row.name,
+            type: row.type,
+            enabled: row.enabled,
+            endpoint: row.endpoint,
+            description: row.description,
+        });
+        MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
+    } catch {
+        row.enabled = !row.enabled;
+    }
 };
 
 const onTestChannel = async (row: NodeMgr.NodeAlertChannelInfo) => {
@@ -439,9 +448,13 @@ const onTestChannelDraft = async () => {
 };
 
 const onDeleteChannel = async (row: NodeMgr.NodeAlertChannelInfo) => {
-    await ElMessageBox.confirm(i18n.global.t('commons.msg.delete'), i18n.global.t('commons.button.delete'), {
-        type: 'warning',
-    });
+    try {
+        await ElMessageBox.confirm(i18n.global.t('commons.msg.delete'), i18n.global.t('commons.button.delete'), {
+            type: 'warning',
+        });
+    } catch {
+        return;
+    }
     await deleteNodeAlertChannels([row.id]);
     MsgSuccess(i18n.global.t('commons.msg.deleteSuccess'));
     await loadChannels();
@@ -478,11 +491,16 @@ const onAckAll = async () => {
 };
 
 const onCleanEvents = async () => {
-    await ElMessageBox.confirm(i18n.global.t('nodeMgr.cleanEventsConfirm'), i18n.global.t('nodeMgr.cleanEvents'), {
-        type: 'warning',
-    });
+    try {
+        await ElMessageBox.confirm(i18n.global.t('nodeMgr.cleanEventsConfirm'), i18n.global.t('nodeMgr.cleanEvents'), {
+            type: 'warning',
+        });
+    } catch {
+        return;
+    }
     await cleanNodeAlertEvents();
     MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
+    eventPage.page = 1;
     await loadEvents();
     emit('events-changed');
 };

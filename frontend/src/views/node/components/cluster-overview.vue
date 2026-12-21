@@ -251,11 +251,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import * as echarts from 'echarts';
 import { getClusterOverview, getNodeMetricHistory, triggerNodeMonitorCollect } from '@/api/modules/node';
 import type { NodeMgr } from '@/api/interface/node';
-import { GlobalStore } from '@/store';
+import { useGlobalStore } from '@/composables/useGlobalStore';
 import i18n from '@/lang';
 import { MsgSuccess } from '@/utils/message';
 
@@ -265,7 +265,7 @@ const emit = defineEmits<{
     (e: 'alerts-updated', count: number): void;
 }>();
 
-const globalStore = GlobalStore();
+const { globalStore, isDarkTheme } = useGlobalStore();
 const loading = ref(false);
 const collecting = ref(false);
 const historyLoading = ref(false);
@@ -276,6 +276,7 @@ const historyPoints = ref<NodeMgr.NodeMetricPoint[]>([]);
 
 const chartRef = ref<HTMLElement | null>(null);
 let chartInstance: echarts.ECharts | null = null;
+let chartResizeObserver: ResizeObserver | null = null;
 let autoRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
 const masterLabel = computed(() => globalStore.masterAlias || i18n.global.t('xpack.node.master'));
@@ -329,6 +330,16 @@ const renderChart = async () => {
     if (!chartInstance) {
         chartInstance = echarts.init(chartRef.value);
     }
+    if (!chartResizeObserver && typeof ResizeObserver !== 'undefined') {
+        chartResizeObserver = new ResizeObserver(() => {
+            chartInstance?.resize();
+        });
+        chartResizeObserver.observe(chartRef.value);
+    }
+    const dark = Boolean(isDarkTheme.value);
+    const axisTextColor = dark ? '#94a3b8' : '#64748b';
+    const splitLineColor = dark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(15, 23, 42, 0.08)';
+    const axisLineColor = dark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.16)';
     const labels = historyPoints.value.map((p) => p.sampledAt);
     const cpuData = historyPoints.value.map((p) => p.cpuUsedPercent);
     const memData = historyPoints.value.map((p) => p.memoryUsedPercent);
@@ -337,10 +348,14 @@ const renderChart = async () => {
     chartInstance.setOption({
         tooltip: {
             trigger: 'axis',
+            backgroundColor: dark ? 'rgba(15, 23, 42, 0.94)' : 'rgba(255, 255, 255, 0.96)',
+            borderColor: dark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.12)',
+            textStyle: { color: dark ? '#f1f5f9' : '#0f172a', fontSize: 12 },
             valueFormatter: (value: any) => `${value}%`,
         },
         legend: {
             top: 0,
+            textStyle: { color: axisTextColor },
             data: ['CPU %', 'Memory %', 'Disk %'],
         },
         grid: {
@@ -352,6 +367,8 @@ const renderChart = async () => {
         xAxis: {
             type: 'category',
             boundaryGap: false,
+            axisLine: { lineStyle: { color: axisLineColor } },
+            axisLabel: { color: axisTextColor },
             data: labels,
         },
         yAxis: {
@@ -359,8 +376,10 @@ const renderChart = async () => {
             min: 0,
             max: 100,
             axisLabel: {
+                color: axisTextColor,
                 formatter: '{value}%',
             },
+            splitLine: { lineStyle: { color: splitLineColor } },
         },
         series: [
             {
@@ -369,7 +388,7 @@ const renderChart = async () => {
                 smooth: true,
                 showSymbol: false,
                 itemStyle: { color: '#14b8a6' },
-                areaStyle: { color: 'rgba(20, 184, 166, 0.10)' },
+                areaStyle: { color: 'rgba(20, 184, 166, 0.12)' },
                 data: cpuData,
             },
             {
@@ -378,7 +397,7 @@ const renderChart = async () => {
                 smooth: true,
                 showSymbol: false,
                 itemStyle: { color: '#3b82f6' },
-                areaStyle: { color: 'rgba(59, 130, 246, 0.08)' },
+                areaStyle: { color: 'rgba(59, 130, 246, 0.10)' },
                 data: memData,
             },
             {
@@ -393,6 +412,12 @@ const renderChart = async () => {
     });
     chartInstance.resize();
 };
+
+watch(isDarkTheme, () => {
+    if (historyPoints.value.length > 0) {
+        renderChart();
+    }
+});
 
 const loadOverview = async (silent = false) => {
     if (!silent) loading.value = true;
@@ -450,6 +475,10 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
     window.removeEventListener('resize', handleResize);
+    if (chartResizeObserver) {
+        chartResizeObserver.disconnect();
+        chartResizeObserver = null;
+    }
     if (autoRefreshTimer) {
         clearInterval(autoRefreshTimer);
         autoRefreshTimer = null;
@@ -546,5 +575,13 @@ defineExpose({ refresh });
 .metric-text {
     font-size: 11px;
     color: var(--el-text-color-secondary);
+}
+
+.text-success {
+    color: var(--el-color-success);
+}
+
+.text-danger {
+    color: var(--el-color-danger);
 }
 </style>

@@ -8802,6 +8802,7 @@ const message = {
         analyzing: '正在流式分析上下文并生成根因与修复建议',
         emptyHint: '选择已配置的模型账号后点击“AI 深度诊断”即可生成详细排查报告',
         followupPlaceholder: '继续追问（例如：给我对应的排查命令或修复配置片段）...',
+        followupLabel: '追问',
         send: '发送',
     },
 };
