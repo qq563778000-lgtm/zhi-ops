@@ -131,12 +131,15 @@
                         </el-tooltip>
                     </template>
                 </el-table-column>
-                <el-table-column :label="$t('commons.table.operate')" width="95" align="center" fixed="right">
+                <el-table-column :label="$t('commons.table.operate')" width="150" align="center" fixed="right">
                     <template #default="{ row }">
+                        <el-button link type="success" size="small" @click="onDiagnoseEvent(row)">
+                            {{ $t('aiOps.diagnoseShort') }}
+                        </el-button>
                         <el-button v-if="!row.acknowledged" link type="primary" size="small" @click="onAckOne(row.id)">
                             {{ $t('nodeMgr.ackSelected') }}
                         </el-button>
-                        <span v-else class="text-xs text-gray-400">{{ $t('nodeMgr.acked') }}</span>
+                        <span v-else class="text-xs text-gray-400 ml-1">{{ $t('nodeMgr.acked') }}</span>
                     </template>
                 </el-table-column>
             </el-table>
@@ -199,12 +202,14 @@
                 </el-button>
             </template>
         </el-dialog>
+        <AiOpsCopilot ref="copilotRef" />
     </div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { ElMessageBox } from 'element-plus';
+import AiOpsCopilot from '@/components/ai-ops-copilot/index.vue';
 import {
     ackNodeAlertEvents,
     cleanNodeAlertEvents,
@@ -226,6 +231,7 @@ const emit = defineEmits<{
 }>();
 
 const loading = ref(false);
+const copilotRef = ref();
 const savingPolicy = ref(false);
 const savingChannel = ref(false);
 const testingChannel = ref(false);
@@ -445,6 +451,23 @@ const onAckOne = async (id: number) => {
     await ackNodeAlertEvents([id]);
     await loadEvents();
     emit('events-changed');
+};
+
+const onDiagnoseEvent = (row: NodeMgr.NodeAlertEventInfo) => {
+    const ctx = [
+        `节点: ${row.nodeName}`,
+        `事件类型: ${row.eventType}`,
+        `严重级别: ${row.severity}`,
+        `状态: ${row.status}`,
+        `触发时间: ${row.firedAt}`,
+        `告警标题: ${row.title}`,
+        `详情信息: ${row.message}`,
+    ].join('\n');
+    copilotRef.value?.acceptParams({
+        scene: 'cluster_alert',
+        title: `${row.nodeName} · ${eventTypeLabel(row.eventType)}`,
+        context: ctx,
+    });
 };
 
 const onAckAll = async () => {

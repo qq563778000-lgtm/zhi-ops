@@ -93,12 +93,13 @@
 
 ### 阶段 M3：AIOps 深度融合 + 受控 MCP 运维底座
 
-**方向 A + B 融合落地**：
-1. **场景化运维 Copilot（人机协同）**
-   - Java 启动异常堆栈、宿主机 Nginx 502/错误日志、容器 CrashLoop、告警事件页集成“一键 AI 诊断”，自动采集受控上下文输出根因与修复命令建议。
-   - Nginx 配置修改前提供 AI 安全/性能静态审查；支持自然语言生成 Cron 表达式、防火墙规则与 Compose 模板。
-2. **企业级受控 MCP 运维端点（`/ai/mcp/zhiops`）**
-   - 绑定 M2 的 RBAC 权限模型，为外部 AI Agent（Claude Code / Cursor / 内部运维机器人）提供只读巡检、日志分析与高危操作二次确认/审计能力。
-3. **长期工程可持续性**
+**方向 A + B 融合落地（M3 已完成核心交付）**：
+1. [x] **场景化运维 Copilot（人机协同）**
+   - 新增可复用 `frontend/src/components/ai-ops-copilot/`（内置离线启发式预检 + 流式多轮对话与思考折叠，零外部依赖直接复用已配置大模型账号）。
+   - 已无缝接入 Java 应用日志故障诊断、宿主机 Nginx 配置安全审查与错误日志诊断、多节点集群告警事件根因 SOP 诊断。
+2. [x] **企业级受控多节点 MCP 运维端点（`/ai/mcp/zhiops`）**
+   - 升级 `core/utils/xpack/helper/mcp.go` 与 `auth_helper.go`，解除 `local` 单机限制，支持按节点组 RBAC 发现与调用全部授权受控节点。
+   - 在 `core/utils/xpack/providers/mcp.go` 加固 MCP 高危边界（强制拦截用户权限、系统升级、远程批量升级与批量命令执行等高危接口）并补齐边界单测。
+3. [ ] **长期工程可持续性（持续演进）**
    - 引入前端 Vitest 单元测试与 Playwright 核心链路 E2E 测试（登录、DesktopOS、多节点切换、升级面板、RBAC 越权拦截）。
-   - 逐步收敛无用的 `xpack` 空壳代码，保持代码库清晰可维护。
+   - 持续收敛无用的 `xpack` 空壳代码，保持代码库清晰可维护。

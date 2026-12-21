@@ -337,6 +337,14 @@
                                     </el-checkbox>
                                 </div>
                                 <div class="flex items-center gap-2">
+                                    <el-button
+                                        type="success"
+                                        plain
+                                        :disabled="!mainConfContent"
+                                        @click="openNginxConfReview"
+                                    >
+                                        {{ $t('aiOps.reviewConfigBtn') }}
+                                    </el-button>
                                     <el-button @click="loadMainConf">{{ $t('commons.button.refresh') }}</el-button>
                                     <el-button type="primary" :loading="savingMainConf" @click="saveMainConf">
                                         {{ $t('hostNginx.saveAndValidate') }}
@@ -413,6 +421,15 @@
                                     />
                                 </div>
                                 <div class="flex flex-wrap items-center gap-2">
+                                    <el-button
+                                        size="small"
+                                        type="primary"
+                                        plain
+                                        :disabled="!logContent"
+                                        @click="openNginxLogDiagnose"
+                                    >
+                                        {{ $t('aiOps.diagnoseBtn') }}
+                                    </el-button>
                                     <el-button size="small" @click="copyNginxLog">{{ $t('commons.button.copy') }}</el-button>
                                     <el-button size="small" @click="downloadNginxLog">
                                         {{ $t('commons.button.download') }}
@@ -598,6 +615,7 @@
         <FileList ref="fileListRef" @choose="onChoosePath" />
         <SiteDrawer ref="siteDrawerRef" @close="loadSitesAndOverview" />
         <TaskLog ref="taskLogRef" width="70%" @close="loadAll" />
+        <AiOpsCopilot ref="copilotRef" />
     </div>
 </template>
 
@@ -628,10 +646,27 @@ import CodemirrorPro from '@/components/codemirror-pro/index.vue';
 import FileList from '@/components/file-list/index.vue';
 import TaskLog from '@/components/log/task/index.vue';
 import SiteDrawer from './site-drawer.vue';
+import AiOpsCopilot from '@/components/ai-ops-copilot/index.vue';
 import { copyText } from '@/utils/clipboard';
 import { MsgError, MsgSuccess } from '@/utils/message';
 import { ElMessageBox } from 'element-plus';
 import i18n from '@/lang';
+
+const copilotRef = ref();
+const openNginxConfReview = () => {
+    copilotRef.value?.acceptParams({
+        scene: 'nginx_config',
+        title: `Host Nginx · nginx.conf`,
+        context: mainConfContent.value,
+    });
+};
+const openNginxLogDiagnose = () => {
+    copilotRef.value?.acceptParams({
+        scene: 'nginx_log',
+        title: `Host Nginx · ${logReq.type}.log`,
+        context: logContent.value,
+    });
+};
 import { newUUID } from '@/utils/id';
 
 const route = useRoute();

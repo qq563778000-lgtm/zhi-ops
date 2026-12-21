@@ -8787,6 +8787,23 @@ const message = {
         enabled: '已启用',
         disabled: '已禁用',
     },
+    aiOps: {
+        title: 'AI 运维诊断 Copilot',
+        diagnoseBtn: 'AI 故障诊断',
+        diagnoseShort: 'AI 诊断',
+        reviewConfigBtn: 'AI 安全审查',
+        selectAccount: '选择模型账号',
+        selectModel: '选择或输入模型',
+        startDiagnose: '重新 AI 深度诊断',
+        stopGenerate: '停止生成',
+        noAccountTip: '暂未检测到已配置的对话模型账号（可在 AI → 模型账号 中添加）。下方已为您提供离线规则预诊断结果。',
+        instantFindings: '本地规则即时预检',
+        reasoningTitle: '查看推理思考过程',
+        analyzing: '正在流式分析上下文并生成根因与修复建议',
+        emptyHint: '选择已配置的模型账号后点击“AI 深度诊断”即可生成详细排查报告',
+        followupPlaceholder: '继续追问（例如：给我对应的排查命令或修复配置片段）...',
+        send: '发送',
+    },
 };
 export default {
     ...getFuLocaleMessage('zh'),

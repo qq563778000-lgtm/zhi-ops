@@ -10,9 +10,11 @@ import (
 	"github.com/qq563778000-lgtm/zhi-ops/core/app/auth"
 	baseDto "github.com/qq563778000-lgtm/zhi-ops/core/app/dto"
 	"github.com/qq563778000-lgtm/zhi-ops/core/app/repo"
+	"github.com/qq563778000-lgtm/zhi-ops/core/buserr"
 	"github.com/qq563778000-lgtm/zhi-ops/core/global"
 	"github.com/qq563778000-lgtm/zhi-ops/core/init/session/psession"
 	"github.com/qq563778000-lgtm/zhi-ops/core/utils/mfa"
+	"github.com/qq563778000-lgtm/zhi-ops/core/utils/rbac"
 	"github.com/qq563778000-lgtm/zhi-ops/core/utils/req_helper/proxy_local"
 	terminalsession "github.com/qq563778000-lgtm/zhi-ops/core/utils/terminal_session"
 	"github.com/qq563778000-lgtm/zhi-ops/core/utils/xpack/providers"
@@ -37,8 +39,27 @@ func (a *authHelper) AuthorizeMCPAPI(owner auth.APIKeyOwner, nodeName, method, r
 	if err := providers.ValidateMCPAPIBoundary(nodeName, method, requestPath); err != nil {
 		return err
 	}
-	_, err := a.ResolveMCPNode(owner, nodeName)
-	return err
+	node, err := a.ResolveMCPNode(owner, nodeName)
+	if err != nil {
+		return err
+	}
+	resolvedOwner, err := a.ResolveAPIKeyOwner(nil, owner.Type, owner.ID)
+	if err != nil {
+		return err
+	}
+	principal := resolveMCPOwnerPrincipal(resolvedOwner)
+	if !principal.IsSuperAdmin() {
+		var groupID uint
+		if !node.IsLocal && global.DB != nil {
+			if stored, dbErr := repo.NewINodeRepo().Get(repo.WithByName(node.Name)); dbErr == nil {
+				groupID = stored.GroupID
+			}
+		}
+		if allowed, _ := rbac.AuthorizeRequest(principal, method, requestPath, node.Name, groupID); !allowed {
+			return buserr.New("ErrRBAC")
+		}
+	}
+	return nil
 }
 
 func (a *authHelper) BindMCPAPIIdentity(c *gin.Context, owner auth.APIKeyOwner) error {

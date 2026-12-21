@@ -27,6 +27,15 @@
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <el-switch v-model="autoTail" size="small" :active-text="$t('javaOps.autoTail')" />
+                    <el-button
+                        size="small"
+                        type="primary"
+                        plain
+                        :disabled="!logContent"
+                        @click="openAiDiagnose"
+                    >
+                        {{ $t('aiOps.diagnoseBtn') }}
+                    </el-button>
                     <el-button size="small" @click="copyLog">{{ $t('commons.button.copy') }}</el-button>
                     <el-button size="small" @click="downloadLog">{{ $t('commons.button.download') }}</el-button>
                     <el-button size="small" :loading="loading" @click="fetchLogs">
@@ -71,6 +80,7 @@
                 </el-tab-pane>
             </el-tabs>
         </template>
+        <AiOpsCopilot ref="copilotRef" />
     </DrawerPro>
 </template>
 
@@ -79,9 +89,11 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { JavaOps } from '@/api/interface/java-ops';
 import { getJavaAppLogs, previewJavaAppScripts } from '@/api/modules/java-ops';
 import CodemirrorPro from '@/components/codemirror-pro/index.vue';
+import AiOpsCopilot from '@/components/ai-ops-copilot/index.vue';
 import { copyText } from '@/utils/clipboard';
 import i18n from '@/lang';
 
+const copilotRef = ref();
 const open = ref(false);
 const mode = ref<'log' | 'preview'>('log');
 const loading = ref(false);
@@ -110,6 +122,14 @@ const stopTailTimer = () => {
         clearInterval(tailTimer);
         tailTimer = null;
     }
+};
+
+const openAiDiagnose = () => {
+    copilotRef.value?.acceptParams({
+        scene: 'java_log',
+        title: `Java · ${app.value?.name || ''}`,
+        context: logContent.value,
+    });
 };
 
 watch([open, autoTail, mode], ([isOpen, tailOn, m]) => {

@@ -9407,6 +9407,23 @@ const message = {
         enabled: 'Enabled',
         disabled: 'Disabled',
     },
+    aiOps: {
+        title: 'AI Ops Copilot',
+        diagnoseBtn: 'AI Diagnose',
+        diagnoseShort: 'AI',
+        reviewConfigBtn: 'AI Security Review',
+        selectAccount: 'Select AI Account',
+        selectModel: 'Select or Enter Model',
+        startDiagnose: 'Run AI Diagnosis',
+        stopGenerate: 'Stop',
+        noAccountTip: 'No chat-capable AI model account configured yet (configure under AI -> Model Accounts). Offline rule-based findings are shown below.',
+        instantFindings: 'Instant Rule-Based Pre-Check',
+        reasoningTitle: 'Reasoning Process',
+        analyzing: 'Streaming root-cause analysis and remediation steps',
+        emptyHint: 'Select a model account and click Run AI Diagnosis to generate a report',
+        followupPlaceholder: 'Ask a follow-up question (e.g., exact shell commands or config snippet)...',
+        send: 'Send',
+    },
 };
 
 export default {

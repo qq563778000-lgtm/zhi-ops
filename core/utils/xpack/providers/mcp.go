@@ -56,7 +56,20 @@ func ValidateMCPAPIBoundary(nodeID, method, requestPath string) error {
 	default:
 		return buserr.New("ErrRBAC")
 	}
-	for _, prefix := range []string{"/api/v2/internal", "/api/v2/core/mcp", "/api/v2/core/auth", "/api/v2/hosts/terminal", "/api/v2/xpack/alert/offline", "/api/v2/hosts/firewall/port"} {
+	for _, prefix := range []string{
+		"/api/v2/internal",
+		"/api/v2/core/mcp",
+		"/api/v2/core/auth",
+		"/api/v2/core/users",
+		"/api/v2/core/settings/upgrade",
+		"/api/v2/core/nodes/upgrade",
+		"/api/v2/core/nodes/exec",
+		"/api/v2/settings/upgrade",
+		"/api/v2/settings/node/exec",
+		"/api/v2/hosts/terminal",
+		"/api/v2/xpack/alert/offline",
+		"/api/v2/hosts/firewall/port",
+	} {
 		if requestPath == prefix || strings.HasPrefix(requestPath, prefix+"/") {
 			if requestPath == contract.NodesPath && nodeID == "local" && method == http.MethodGet {
 				return nil
