@@ -265,6 +265,53 @@ export namespace Setting {
         newVersion: string;
         latestVersion: string;
         releaseNote: string;
+        hasUpdate: boolean;
+        updateType: '' | 'version' | 'build';
+        currentVersion: string;
+        currentSha256: string;
+        targetVersion: string;
+        targetSha256: string;
+        assetName: string;
+        releaseUpdatedAt: string;
+        deployMode: string;
+        sourceUrl: string;
+    }
+
+    export interface UpgradeLogItem {
+        id: number;
+        oldVersion: string;
+        newVersion: string;
+        backupFile: string;
+        canRollback: boolean;
+        createdAt: string;
+    }
+
+    export interface UpgradeStatusResp {
+        state:
+            | 'idle'
+            | 'downloading'
+            | 'staging'
+            | 'backing_up'
+            | 'stopping'
+            | 'replacing'
+            | 'restarting'
+            | 'verifying'
+            | 'succeeded'
+            | 'failed'
+            | 'rolled_back';
+        step: string;
+        message: string;
+        error?: string;
+        deployMode?: string;
+        oldVersion?: string;
+        oldSha256?: string;
+        targetVersion?: string;
+        targetSha256?: string;
+        backupDir?: string;
+        startedAt?: string;
+        updatedAt?: string;
+        finishedAt?: string;
+        logs: Array<UpgradeLogItem>;
     }
 
     export interface License {
@@ -341,12 +388,12 @@ export namespace Setting {
         memoryUsedPercent: number;
     }
     export interface ReleasesNotes {
-        Version: string;
-        CreatedAt: string;
-        Content: string;
-        NewCount: number;
-        OptimizationCount: number;
-        FixCount: number;
+        version: string;
+        createdAt: string;
+        content: string;
+        newCount: number;
+        optimizationCount: number;
+        fixCount: number;
     }
 
     export interface LicenseBind {

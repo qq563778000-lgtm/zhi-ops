@@ -7,6 +7,7 @@ import i18n, { setActiveLocale } from '@/lang';
 import { isMasterOnlyPermissionCode, setMasterOnlyPermissionCodes, toManageCode } from '@/utils/permission-codes';
 import { clearPageStateCache } from '@/utils/page-state-cache';
 import { defaultPanelCache } from '@/utils/panel-cache';
+import { loadUpgradeInfo } from '@/api/modules/setting';
 
 const CN_DOCS_URL = '';
 const INTL_DOCS_URL = '';
@@ -107,8 +108,18 @@ const GlobalStore = defineStore('GlobalState', {
     },
     actions: {
         async checkForUpgrade() {
-            this.hasNewVersion = false;
-            return undefined;
+            if (!this.isLogin || !this.isMaster || !this.isAdmin) {
+                this.hasNewVersion = false;
+                return undefined;
+            }
+            try {
+                const res = await loadUpgradeInfo();
+                this.hasNewVersion = Boolean(res.data?.hasUpdate);
+                return res.data;
+            } catch {
+                this.hasNewVersion = false;
+                return undefined;
+            }
         },
         setScreenFull() {
             this.isFullScreen = !this.isFullScreen;

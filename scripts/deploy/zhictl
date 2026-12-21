@@ -72,6 +72,7 @@ function usage() {
     echo -e "  ${GREEN}listen-ip${NC}                   ${YELLOW}$TXT_PANEL_SERVICE_LISTEN_IP${NC}"
     echo -e "  ${GREEN}version${NC}                     ${YELLOW}$TXT_PANEL_SERVICE_VERSION${NC}"
     echo -e "  ${GREEN}update${NC}                      ${YELLOW}$TXT_PANEL_SERVICE_UPDATE${NC}"
+    echo -e "  ${GREEN}upgrade${NC} [--check|--version|--package|--rollback] ${YELLOW}${TXT_PANEL_SERVICE_UPGRADE:-Upgrade ZhiOps in place}${NC}"
     echo -e "  ${RED}reset${NC}                       ${YELLOW}$TXT_PANEL_SERVICE_RESET${NC}"
     echo -e "  ${RED}restore${NC}                     ${YELLOW}$TXT_PANEL_SERVICE_RESTORE${NC}"
     generate_border_line 60 "-" "$BLUE"
@@ -419,6 +420,918 @@ function node() {
     zhiops-agent node "$target" "${extra_args[@]}"
 }
 
+function _json_escape() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//$'\n'/\\n}"
+    s="${s//$'\r'/}"
+    s="${s//$'\t'/\\t}"
+    printf '%s' "$s"
+}
+
+function _upgrade_write_status() {
+    local state="$1"
+    local step="$2"
+    local message="$3"
+    local error_msg="${4:-}"
+    local status_file="$UPGRADE_DIR/status.json"
+    local now
+    now=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+    local finished_at=""
+    case "$state" in
+        succeeded|failed|rolled_back) finished_at="$now" ;;
+    esac
+    mkdir -p "$UPGRADE_DIR"
+    local tmp_file="${status_file}.tmp"
+    cat >"$tmp_file" <<EOF
+{
+  "state": "$(_json_escape "$state")",
+  "step": "$(_json_escape "$step")",
+  "message": "$(_json_escape "$message")",
+  "error": "$(_json_escape "$error_msg")",
+  "deployMode": "$(_json_escape "${UPGRADE_DEPLOY_MODE:-}")",
+  "oldVersion": "$(_json_escape "${UPGRADE_OLD_VERSION:-}")",
+  "oldSha256": "$(_json_escape "${UPGRADE_OLD_SHA256:-}")",
+  "targetVersion": "$(_json_escape "${UPGRADE_TARGET_VERSION:-}")",
+  "targetSha256": "$(_json_escape "${UPGRADE_TARGET_SHA256:-}")",
+  "backupDir": "$(_json_escape "${UPGRADE_BACKUP_DIR:-}")",
+  "startedAt": "$(_json_escape "${UPGRADE_STARTED_AT:-$now}")",
+  "updatedAt": "$(_json_escape "$now")",
+  "finishedAt": "$(_json_escape "$finished_at")"
+}
+EOF
+    mv -f "$tmp_file" "$status_file"
+}
+
+function _upgrade_write_meta() {
+    local version="$1"
+    local sha256="$2"
+    local asset_name="$3"
+    local release_updated_at="$4"
+    local meta_file="$UPGRADE_DIR/current.json"
+    local now
+    now=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+    mkdir -p "$UPGRADE_DIR"
+    local tmp_file="${meta_file}.tmp"
+    cat >"$tmp_file" <<EOF
+{
+  "version": "$(_json_escape "$version")",
+  "sha256": "$(_json_escape "${sha256,,}")",
+  "assetName": "$(_json_escape "$asset_name")",
+  "releaseUpdatedAt": "$(_json_escape "$release_updated_at")",
+  "installedAt": "$(_json_escape "$now")"
+}
+EOF
+    mv -f "$tmp_file" "$meta_file"
+}
+
+function _upgrade_read_json_field() {
+    local file="$1"
+    local key="$2"
+    if [[ ! -f "$file" ]]; then
+        return 0
+    fi
+    if command -v python3 &>/dev/null; then
+        python3 - "$file" "$key" <<'PY' 2>/dev/null || true
+import json, sys
+try:
+    with open(sys.argv[1], 'r', encoding='utf-8') as f:
+        data = json.load(f)
+    val = data.get(sys.argv[2], '')
+    print('' if val is None else str(val))
+except Exception:
+    pass
+PY
+        return 0
+    fi
+    sed -n -E "s/.*\"${key}\"[[:space:]]*:[[:space:]]*\"([^\"]*)\".*/\1/p" "$file" | head -n 1
+}
+
+function _upgrade_detect_arch() {
+    local machine
+    machine=$(uname -m)
+    case "$machine" in
+        x86_64|amd64) echo "amd64" ;;
+        aarch64|arm64) echo "arm64" ;;
+        *)
+            echo "unsupported architecture: $machine" >&2
+            return 1
+            ;;
+    esac
+}
+
+function _upgrade_detect_deploy_mode() {
+    if [[ -e "${UPGRADE_BIN_DIR}/zhiops-core" || -f "${UPGRADE_SYSTEMD_DIR}/zhiops-core.service" || -f "${UPGRADE_INITD_DIR}/zhiops-core" ]]; then
+        echo "all-in-one"
+    else
+        echo "agent-only"
+    fi
+}
+
+function _upgrade_service_exec() {
+    local svc="$1"
+    local op="$2"
+    if [[ -n "${ZHIOPS_SERVICE_CMD:-}" ]]; then
+        "$ZHIOPS_SERVICE_CMD" "$op" "$svc"
+        return $?
+    fi
+    if command -v systemctl &>/dev/null; then
+        systemctl "$op" "${svc}.service"
+    elif command -v rc-service &>/dev/null; then
+        rc-service "$svc" "$op"
+    elif [[ -x "${UPGRADE_INITD_DIR}/${svc}" ]]; then
+        "${UPGRADE_INITD_DIR}/${svc}" "$op"
+    else
+        service "$svc" "$op"
+    fi
+}
+
+function _upgrade_service_is_active() {
+    local svc="$1"
+    if [[ -n "${ZHIOPS_SERVICE_CMD:-}" ]]; then
+        "$ZHIOPS_SERVICE_CMD" is-active "$svc" >/dev/null 2>&1
+        return $?
+    fi
+    if command -v systemctl &>/dev/null; then
+        systemctl is-active --quiet "${svc}.service"
+    elif command -v rc-service &>/dev/null; then
+        rc-service "$svc" status >/dev/null 2>&1
+    elif [[ -x "${UPGRADE_INITD_DIR}/${svc}" ]]; then
+        "${UPGRADE_INITD_DIR}/${svc}" status >/dev/null 2>&1
+    else
+        service "$svc" status >/dev/null 2>&1
+    fi
+}
+
+function _upgrade_daemon_reload() {
+    if [[ -n "${ZHIOPS_SERVICE_CMD:-}" ]]; then
+        "$ZHIOPS_SERVICE_CMD" daemon-reload >/dev/null 2>&1 || true
+        return 0
+    fi
+    if command -v systemctl &>/dev/null; then
+        systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
+}
+
+function _upgrade_copy_atomic() {
+    local src="$1"
+    local dst="$2"
+    local mode="${3:-}"
+    mkdir -p "$(dirname "$dst")"
+    cp -f "$src" "${dst}.tmp"
+    if [[ -n "$mode" ]]; then
+        chmod "$mode" "${dst}.tmp"
+    fi
+    mv -f "${dst}.tmp" "$dst"
+}
+
+function _upgrade_set_kv_line() {
+    local file="$1"
+    local key="$2"
+    local value="$3"
+    local tmp="${file}.kvtmp"
+    KV_KEY="$key" KV_VAL="$value" awk '
+        BEGIN { k = ENVIRON["KV_KEY"]; v = ENVIRON["KV_VAL"]; prefix = k "=" }
+        index($0, prefix) == 1 { print k "=" v; next }
+        { print }
+    ' "$file" >"$tmp"
+    mv -f "$tmp" "$file"
+}
+
+function _upgrade_read_kv_line() {
+    local file="$1"
+    local key="$2"
+    if [[ ! -f "$file" ]]; then
+        return 0
+    fi
+    awk -v k="$key" '
+        BEGIN { prefix = k "=" }
+        index($0, prefix) == 1 { print substr($0, length(prefix) + 1); exit }
+    ' "$file"
+}
+
+function _upgrade_patch_zhictl() {
+    local src="$1"
+    local dst="$2"
+    local new_version="$3"
+    local old_file="$UPGRADE_ZHICTL_PATH"
+    local tmp="${dst}.patchtmp"
+    cp -f "$src" "$tmp"
+    local keys=(BASE_DIR ORIGINAL_PORT ORIGINAL_USERNAME ORIGINAL_PASSWORD ORIGINAL_ENTRANCE LANGUAGE PANEL_EDITION)
+    for k in "${keys[@]}"; do
+        local old_val
+        old_val=$(_upgrade_read_kv_line "$old_file" "$k")
+        if [[ -n "$old_val" ]]; then
+            _upgrade_set_kv_line "$tmp" "$k" "$old_val"
+        fi
+    done
+    local change_info
+    change_info=$(_upgrade_read_kv_line "$old_file" "CHANGE_USER_INFO")
+    if [[ -n "$change_info" ]]; then
+        if grep -q "^CHANGE_USER_INFO=" "$tmp"; then
+            _upgrade_set_kv_line "$tmp" "CHANGE_USER_INFO" "$change_info"
+        else
+            local change_val="$change_info"
+            KV_VAL="$change_val" awk '{ print } /^LANGUAGE=/ { print "CHANGE_USER_INFO=" ENVIRON["KV_VAL"] }' "$tmp" >"${tmp}.2"
+            mv -f "${tmp}.2" "$tmp"
+        fi
+    fi
+    _upgrade_set_kv_line "$tmp" "ORIGINAL_VERSION" "$new_version"
+    chmod 755 "$tmp"
+    mv -f "$tmp" "$dst"
+}
+
+function _upgrade_install_initscript() {
+    local src_dir="$1"
+    local svc="$2"
+    if command -v systemctl &>/dev/null && [[ -f "${src_dir}/${svc}.service" ]]; then
+        _upgrade_copy_atomic "${src_dir}/${svc}.service" "${UPGRADE_SYSTEMD_DIR}/${svc}.service" 644
+    elif [[ -f /etc/rc.common ]] && [[ -f "${src_dir}/${svc}.procd" ]]; then
+        _upgrade_copy_atomic "${src_dir}/${svc}.procd" "${UPGRADE_INITD_DIR}/${svc}" 755
+    elif [[ -f /sbin/openrc-run ]] && [[ -f "${src_dir}/${svc}.openrc" ]]; then
+        _upgrade_copy_atomic "${src_dir}/${svc}.openrc" "${UPGRADE_INITD_DIR}/${svc}" 755
+    elif [[ -f "${src_dir}/${svc}.init" ]]; then
+        _upgrade_copy_atomic "${src_dir}/${svc}.init" "${UPGRADE_INITD_DIR}/${svc}" 755
+    fi
+}
+
+function _upgrade_sha256_of() {
+    local file="$1"
+    if command -v sha256sum &>/dev/null; then
+        sha256sum "$file" | awk '{print tolower($1)}'
+    elif command -v shasum &>/dev/null; then
+        shasum -a 256 "$file" | awk '{print tolower($1)}'
+    else
+        echo "sha256sum/shasum not found" >&2
+        return 1
+    fi
+}
+
+function _upgrade_fetch_release_info() {
+    local api_base="$1"
+    local tag="${2:-}"
+    local arch="$3"
+    local url
+    if [[ -n "$tag" ]]; then
+        url="${api_base}/releases/tags/${tag}"
+    else
+        url="${api_base}/releases/latest"
+    fi
+    local tmp_json
+    tmp_json=$(mktemp)
+    if ! curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: zhi-ops-updater" "$url" -o "$tmp_json"; then
+        rm -f "$tmp_json"
+        return 1
+    fi
+    if command -v python3 &>/dev/null; then
+        python3 - "$tmp_json" "$arch" <<'PY'
+import json, sys, re
+with open(sys.argv[1], 'r', encoding='utf-8') as f:
+    rel = json.load(f)
+tag = rel.get('tag_name', '')
+arch = sys.argv[2]
+asset_name = f"zhiops-{tag}-linux-{arch}.tar.gz"
+chk_name = asset_name + ".sha256"
+dl_url = ''
+chk_url = ''
+digest = ''
+updated = rel.get('updated_at') or rel.get('published_at') or ''
+for a in rel.get('assets') or []:
+    name = a.get('name', '')
+    if name == asset_name:
+        dl_url = a.get('browser_download_url', '')
+        d = (a.get('digest') or '').strip().lower()
+        if d.startswith('sha256:'):
+            d = d[7:]
+        if re.fullmatch(r'[a-f0-9]{64}', d):
+            digest = d
+        if a.get('updated_at'):
+            updated = a['updated_at']
+    elif name == chk_name:
+        chk_url = a.get('browser_download_url', '')
+print(f"TAG={tag}")
+print(f"ASSET_NAME={asset_name}")
+print(f"DL_URL={dl_url}")
+print(f"CHK_URL={chk_url}")
+print(f"DIGEST={digest}")
+print(f"UPDATED_AT={updated}")
+PY
+    else
+        local found_tag
+        found_tag=$(_upgrade_read_json_field "$tmp_json" "tag_name")
+        local found_updated
+        found_updated=$(_upgrade_read_json_field "$tmp_json" "updated_at")
+        echo "TAG=${found_tag}"
+        echo "ASSET_NAME=zhiops-${found_tag}-linux-${arch}.tar.gz"
+        echo "DL_URL="
+        echo "CHK_URL="
+        echo "DIGEST="
+        echo "UPDATED_AT=${found_updated}"
+    fi
+    rm -f "$tmp_json"
+}
+
+function _upgrade_parse_checksum() {
+    local checksum_file="$1"
+    local expected_name="$2"
+    local hash=""
+    hash=$(awk -v name="$expected_name" '
+        /^[[:space:]]*#/ || NF == 0 { next }
+        {
+            h = tolower($1)
+            if (h !~ /^[a-f0-9]{64}$/) next
+            if (NF == 1 && fallback == "") { fallback = h; next }
+            f = $2
+            sub(/^\*/, "", f)
+            n = split(f, parts, "/")
+            if (parts[n] == name) { print h; found = 1; exit }
+            if (fallback == "") fallback = h
+        }
+        END { if (!found && fallback != "" && name == "") print fallback }
+    ' "$checksum_file")
+    printf '%s' "$hash"
+}
+
+function _upgrade_clean_sqlite_sidecars() {
+    local db_dir="$1"
+    if [[ ! -d "$db_dir" ]]; then
+        return 0
+    fi
+    local sidecar
+    for sidecar in "$db_dir"/*.db-wal "$db_dir"/*.db-shm; do
+        [[ -e "$sidecar" ]] || continue
+        local main_db="${sidecar%-*}"
+        if [[ -f "$main_db" ]]; then
+            rm -f "$sidecar"
+        fi
+    done
+}
+
+function _upgrade_create_backup() {
+    local backup_root="$1"
+    local orig_dir="${backup_root}/original"
+    mkdir -p "$orig_dir"
+    if [[ "$UPGRADE_DEPLOY_MODE" == "all-in-one" && -d "${BASE_DIR}/zhiops/db" ]]; then
+        cp -a "${BASE_DIR}/zhiops/db" "${orig_dir}/db"
+        _upgrade_clean_sqlite_sidecars "${orig_dir}/db"
+    fi
+    if [[ "$UPGRADE_DEPLOY_MODE" == "all-in-one" && -f "${UPGRADE_BIN_DIR}/zhiops-core" ]]; then
+        cp -af "${UPGRADE_BIN_DIR}/zhiops-core" "${orig_dir}/zhiops-core"
+    fi
+    if [[ -f "${UPGRADE_BIN_DIR}/zhiops-agent" ]]; then
+        cp -af "${UPGRADE_BIN_DIR}/zhiops-agent" "${orig_dir}/zhiops-agent"
+    fi
+    if [[ -f "$UPGRADE_ZHICTL_PATH" ]]; then
+        cp -af "$UPGRADE_ZHICTL_PATH" "${orig_dir}/zhictl"
+    fi
+    if [[ -d "${UPGRADE_BIN_DIR}/lang" ]]; then
+        cp -a "${UPGRADE_BIN_DIR}/lang" "${orig_dir}/lang"
+    fi
+    if [[ -f "${BASE_DIR}/zhiops/geo/GeoIP.mmdb" ]]; then
+        cp -af "${BASE_DIR}/zhiops/geo/GeoIP.mmdb" "${orig_dir}/GeoIP.mmdb"
+    fi
+    if [[ -f "${UPGRADE_DIR}/current.json" ]]; then
+        cp -af "${UPGRADE_DIR}/current.json" "${orig_dir}/current.json"
+    fi
+    local svc
+    for svc in zhiops-core zhiops-agent; do
+        if [[ "$svc" == "zhiops-core" && "$UPGRADE_DEPLOY_MODE" != "all-in-one" ]]; then
+            continue
+        fi
+        if [[ -f "${UPGRADE_SYSTEMD_DIR}/${svc}.service" ]]; then
+            cp -af "${UPGRADE_SYSTEMD_DIR}/${svc}.service" "${orig_dir}/${svc}.service"
+        elif [[ -f "${UPGRADE_INITD_DIR}/${svc}" ]]; then
+            cp -af "${UPGRADE_INITD_DIR}/${svc}" "${orig_dir}/${svc}"
+        fi
+    done
+}
+
+function _upgrade_restore_backup() {
+    local backup_root="$1"
+    local orig_dir="$backup_root"
+    if [[ -d "${backup_root}/original" ]]; then
+        orig_dir="${backup_root}/original"
+    fi
+    if [[ ! -d "$orig_dir" ]]; then
+        echo "backup directory missing: $orig_dir" >&2
+        return 1
+    fi
+
+    if [[ "$UPGRADE_DEPLOY_MODE" == "all-in-one" ]]; then
+        _upgrade_service_exec "zhiops-core" "stop" >/dev/null 2>&1 || true
+    fi
+    _upgrade_service_exec "zhiops-agent" "stop" >/dev/null 2>&1 || true
+
+    if [[ "$UPGRADE_DEPLOY_MODE" == "all-in-one" && -f "${orig_dir}/zhiops-core" ]]; then
+        _upgrade_copy_atomic "${orig_dir}/zhiops-core" "${UPGRADE_BIN_DIR}/zhiops-core" 755
+    fi
+    if [[ -f "${orig_dir}/zhiops-agent" ]]; then
+        _upgrade_copy_atomic "${orig_dir}/zhiops-agent" "${UPGRADE_BIN_DIR}/zhiops-agent" 755
+    fi
+    if [[ -f "${orig_dir}/zhictl" ]]; then
+        _upgrade_copy_atomic "${orig_dir}/zhictl" "$UPGRADE_ZHICTL_PATH" 755
+    fi
+    if [[ -d "${orig_dir}/lang" ]]; then
+        rm -rf "${UPGRADE_BIN_DIR}/lang.new"
+        cp -a "${orig_dir}/lang" "${UPGRADE_BIN_DIR}/lang.new"
+        rm -rf "${UPGRADE_BIN_DIR}/lang"
+        mv -f "${UPGRADE_BIN_DIR}/lang.new" "${UPGRADE_BIN_DIR}/lang"
+    fi
+    if [[ -f "${orig_dir}/GeoIP.mmdb" ]]; then
+        _upgrade_copy_atomic "${orig_dir}/GeoIP.mmdb" "${BASE_DIR}/zhiops/geo/GeoIP.mmdb" 644
+    fi
+    if [[ -f "${orig_dir}/current.json" ]]; then
+        _upgrade_copy_atomic "${orig_dir}/current.json" "${UPGRADE_DIR}/current.json" 644
+    fi
+    local svc
+    for svc in zhiops-core zhiops-agent; do
+        if [[ "$svc" == "zhiops-core" && "$UPGRADE_DEPLOY_MODE" != "all-in-one" ]]; then
+            continue
+        fi
+        if [[ -f "${orig_dir}/${svc}.service" ]]; then
+            _upgrade_copy_atomic "${orig_dir}/${svc}.service" "${UPGRADE_SYSTEMD_DIR}/${svc}.service" 644
+        elif [[ -f "${orig_dir}/${svc}" ]]; then
+            _upgrade_copy_atomic "${orig_dir}/${svc}" "${UPGRADE_INITD_DIR}/${svc}" 755
+        fi
+    done
+    if [[ "$UPGRADE_DEPLOY_MODE" == "all-in-one" && -d "${orig_dir}/db" ]]; then
+        rm -rf "${BASE_DIR}/zhiops/db"
+        cp -a "${orig_dir}/db" "${BASE_DIR}/zhiops/db"
+        chmod 700 "${BASE_DIR}/zhiops/db" >/dev/null 2>&1 || true
+        _upgrade_clean_sqlite_sidecars "${BASE_DIR}/zhiops/db"
+    fi
+
+    _upgrade_daemon_reload
+    _upgrade_service_exec "zhiops-agent" "start" >/dev/null 2>&1 || true
+    if [[ "$UPGRADE_DEPLOY_MODE" == "all-in-one" ]]; then
+        _upgrade_service_exec "zhiops-core" "start" >/dev/null 2>&1 || true
+    fi
+}
+
+function _upgrade_wait_healthy() {
+    local timeout="${ZHIOPS_UPGRADE_HEALTH_TIMEOUT:-60}"
+    local elapsed=0
+    while (( elapsed < timeout )); do
+        local agent_ok=0
+        local core_ok=1
+        if _upgrade_service_is_active "zhiops-agent"; then
+            agent_ok=1
+        fi
+        if [[ "$UPGRADE_DEPLOY_MODE" == "all-in-one" ]]; then
+            core_ok=0
+            if _upgrade_service_is_active "zhiops-core"; then
+                if [[ -n "${ZHIOPS_SERVICE_CMD:-}" || ! -x "$(command -v curl || echo /nonexistent)" ]]; then
+                    core_ok=1
+                else
+                    local port="${ORIGINAL_PORT:-9999}"
+                    if curl -fsSk -o /dev/null --max-time 2 "http://127.0.0.1:${port}/" 2>/dev/null || \
+                       curl -fsSk -o /dev/null --max-time 2 "https://127.0.0.1:${port}/" 2>/dev/null || \
+                       [[ "$elapsed" -ge 10 ]]; then
+                        core_ok=1
+                    fi
+                fi
+            fi
+        fi
+        if (( agent_ok == 1 && core_ok == 1 )); then
+            return 0
+        fi
+        sleep 2
+        elapsed=$((elapsed + 2))
+    done
+    return 1
+}
+
+function _upgrade_prune_backups() {
+    local keep="${ZHIOPS_BACKUP_COPIES:-}"
+    if [[ -z "$keep" ]]; then
+        return 0
+    fi
+    if ! [[ "$keep" =~ ^[0-9]+$ ]] || [[ "$keep" -eq 0 ]]; then
+        return 0
+    fi
+    local dirs=()
+    local d
+    for d in "$UPGRADE_TMP_DIR"/v*; do
+        [[ -d "$d" ]] || continue
+        dirs+=("$d")
+    done
+    if (( ${#dirs[@]} <= keep )); then
+        return 0
+    fi
+    local sorted
+    sorted=$(for d in "${dirs[@]}"; do
+        local name
+        name=$(basename "$d")
+        local ts="00000000000000"
+        if [[ "$name" =~ -([0-9]{14})$ ]]; then
+            ts="${BASH_REMATCH[1]}"
+        fi
+        printf '%s\t%s\n' "$ts" "$d"
+    done | sort -r | cut -f2)
+    local idx=0
+    while IFS= read -r d; do
+        [[ -n "$d" ]] || continue
+        idx=$((idx + 1))
+        if (( idx > keep )); then
+            rm -rf "$d"
+        fi
+    done <<<"$sorted"
+}
+
+function _upgrade_validate_backup_dir() {
+    local candidate="$1"
+    if [[ -z "$candidate" || ! -d "$candidate" ]]; then
+        return 1
+    fi
+    local root_real cand_real
+    root_real=$(cd "$UPGRADE_TMP_DIR" 2>/dev/null && pwd -P) || return 1
+    cand_real=$(cd "$candidate" 2>/dev/null && pwd -P) || return 1
+    [[ "$cand_real" == "$root_real/"* ]]
+}
+
+function _upgrade_acquire_lock() {
+    mkdir -p "$(dirname "$UPGRADE_LOCK_DIR")"
+    if mkdir "$UPGRADE_LOCK_DIR" 2>/dev/null; then
+        echo "$$" >"${UPGRADE_LOCK_DIR}/pid"
+        return 0
+    fi
+    local old_pid=""
+    if [[ -f "${UPGRADE_LOCK_DIR}/pid" ]]; then
+        old_pid=$(cat "${UPGRADE_LOCK_DIR}/pid" 2>/dev/null || true)
+    fi
+    if [[ -n "$old_pid" ]] && ! kill -0 "$old_pid" 2>/dev/null; then
+        rm -rf "$UPGRADE_LOCK_DIR"
+        if mkdir "$UPGRADE_LOCK_DIR" 2>/dev/null; then
+            echo "$$" >"${UPGRADE_LOCK_DIR}/pid"
+            return 0
+        fi
+    fi
+    return 1
+}
+
+function _upgrade_release_lock() {
+    rm -rf "$UPGRADE_LOCK_DIR"
+}
+
+function _upgrade_validate_extracted_dir() {
+    local pkg_dir="$1"
+    [[ -f "${pkg_dir}/zhiops-agent" ]] || { echo "missing zhiops-agent in archive" >&2; return 1; }
+    [[ -f "${pkg_dir}/zhictl" ]] || { echo "missing zhictl in archive" >&2; return 1; }
+    [[ -d "${pkg_dir}/lang" ]] || { echo "missing lang/ in archive" >&2; return 1; }
+    [[ -d "${pkg_dir}/initscript" ]] || { echo "missing initscript/ in archive" >&2; return 1; }
+    if [[ "$UPGRADE_DEPLOY_MODE" == "all-in-one" ]]; then
+        [[ -f "${pkg_dir}/zhiops-core" ]] || { echo "missing zhiops-core in archive" >&2; return 1; }
+    fi
+    return 0
+}
+
+function _upgrade_extract_root() {
+    local extract_dir="$1"
+    local found
+    found=$(find "$extract_dir" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+    if [[ -n "$found" && -f "${found}/zhiops-agent" ]]; then
+        echo "$found"
+    else
+        echo "$extract_dir"
+    fi
+}
+
+function upgrade() {
+    if [[ "${ZHIOPS_UPGRADE_REEXEC:-0}" != "1" && -f "$0" ]]; then
+        local self_copy
+        self_copy=$(mktemp /tmp/zhictl-upgrade.XXXXXX)
+        cp -f "$0" "$self_copy"
+        chmod 700 "$self_copy"
+        ZHIOPS_UPGRADE_REEXEC=1 ZHIOPS_UPGRADE_SELF_TMP="$self_copy" bash "$self_copy" "$@"
+        local rc=$?
+        rm -f "$self_copy"
+        exit "$rc"
+    fi
+
+    if [[ "${ZHIOPS_SKIP_ROOT_CHECK:-0}" != "1" ]]; then
+        check_root
+    fi
+
+    local root_prefix="${ZHIOPS_UPGRADE_ROOT:-}"
+    UPGRADE_BIN_DIR="${root_prefix}/usr/local/bin"
+    UPGRADE_USR_BIN_DIR="${root_prefix}/usr/bin"
+    UPGRADE_SYSTEMD_DIR="${root_prefix}/etc/systemd/system"
+    UPGRADE_INITD_DIR="${root_prefix}/etc/init.d"
+    UPGRADE_ZHICTL_PATH="${UPGRADE_BIN_DIR}/zhictl"
+    UPGRADE_LOCK_DIR="${root_prefix}/var/lock/zhiops-upgrade.lock"
+    UPGRADE_DIR="${BASE_DIR}/zhiops/upgrade"
+    UPGRADE_TMP_DIR="${BASE_DIR}/zhiops/tmp/upgrade"
+    UPGRADE_DEPLOY_MODE=$(_upgrade_detect_deploy_mode)
+
+    local check_only=0
+    local assume_yes=0
+    local req_version=""
+    local req_package=""
+    local req_sha256=""
+    local rollback_dir=""
+    local rollback_mode=0
+    local repo_url="${ZHIOPS_REPO_URL:-https://github.com/qq563778000-lgtm/zhi-ops/releases/download}"
+    local api_url="${ZHIOPS_GITHUB_API_URL:-https://api.github.com/repos/qq563778000-lgtm/zhi-ops}"
+    repo_url="${repo_url%/}"
+    api_url="${api_url%/}"
+
+    shift || true
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --check) check_only=1; shift ;;
+            --yes|-y) assume_yes=1; shift ;;
+            --version) req_version="${2:-}"; shift 2 ;;
+            --package) req_package="${2:-}"; shift 2 ;;
+            --sha256) req_sha256="${2:-}"; shift 2 ;;
+            --repo-url) repo_url="${2%/}"; shift 2 ;;
+            --api-url) api_url="${2%/}"; shift 2 ;;
+            --rollback)
+                rollback_mode=1
+                if [[ $# -ge 2 && "${2:-}" != --* ]]; then
+                    rollback_dir="$2"
+                    shift 2
+                else
+                    shift
+                fi
+                ;;
+            --help|-h)
+                echo "Usage: zhictl upgrade [--check] [--version <tag>] [--package <tar.gz>] [--sha256 <hex>] [--rollback [backup_dir]] [--yes]"
+                return 0
+                ;;
+            *)
+                echo "Unknown upgrade option: $1" >&2
+                return 1
+                ;;
+        esac
+    done
+
+    UPGRADE_OLD_VERSION=$(_upgrade_read_json_field "${UPGRADE_DIR}/current.json" "version")
+    if [[ -z "$UPGRADE_OLD_VERSION" ]]; then
+        UPGRADE_OLD_VERSION="${ORIGINAL_VERSION:-v2.0.0}"
+    fi
+    UPGRADE_OLD_SHA256=$(_upgrade_read_json_field "${UPGRADE_DIR}/current.json" "sha256")
+    UPGRADE_STARTED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+    UPGRADE_TARGET_VERSION=""
+    UPGRADE_TARGET_SHA256=""
+    UPGRADE_BACKUP_DIR=""
+
+    if (( rollback_mode == 1 )); then
+        if ! _upgrade_acquire_lock; then
+            echo "Another upgrade/rollback task is already running." >&2
+            return 1
+        fi
+        trap '_upgrade_release_lock' EXIT
+        if [[ -z "$rollback_dir" ]]; then
+            rollback_dir=$(ls -1dt "${UPGRADE_TMP_DIR}"/v* 2>/dev/null | head -n 1 || true)
+        fi
+        if ! _upgrade_validate_backup_dir "$rollback_dir"; then
+            _upgrade_write_status "failed" "rollback" "Invalid backup directory" "backup dir must reside inside ${UPGRADE_TMP_DIR}"
+            echo "Invalid backup directory: ${rollback_dir}" >&2
+            return 1
+        fi
+        UPGRADE_BACKUP_DIR="$rollback_dir"
+        _upgrade_write_status "replacing" "rollback" "Restoring backup $(basename "$rollback_dir")..."
+        if _upgrade_restore_backup "$rollback_dir" && _upgrade_wait_healthy; then
+            _upgrade_write_status "rolled_back" "done" "Rollback completed successfully"
+            echo "Rollback completed successfully: $rollback_dir"
+            return 0
+        fi
+        _upgrade_write_status "failed" "rollback" "Rollback failed" "health check failed after restore"
+        echo "Rollback failed." >&2
+        return 1
+    fi
+
+    local arch
+    arch=$(_upgrade_detect_arch) || return 1
+    local asset_name=""
+    local dl_url=""
+    local chk_url=""
+    local target_tag="$req_version"
+    local expected_sha="${req_sha256,,}"
+    local release_updated_at=""
+
+    local info_lines
+    if [[ -z "$req_package" ]]; then
+        if ! info_lines=$(_upgrade_fetch_release_info "$api_url" "$req_version" "$arch"); then
+            echo "Failed to fetch release metadata from ${api_url}." >&2
+            return 1
+        fi
+        local info_tag="" info_asset="" info_dl="" info_chk="" info_digest="" info_updated=""
+        local k v
+        while IFS='=' read -r k v; do
+            case "$k" in
+                TAG) info_tag="$v" ;;
+                ASSET_NAME) info_asset="$v" ;;
+                DL_URL) info_dl="$v" ;;
+                CHK_URL) info_chk="$v" ;;
+                DIGEST) info_digest="$v" ;;
+                UPDATED_AT) info_updated="$v" ;;
+            esac
+        done <<<"$info_lines"
+        target_tag="${req_version:-$info_tag}"
+        asset_name="${info_asset:-zhiops-${target_tag}-linux-${arch}.tar.gz}"
+        dl_url="${info_dl:-${repo_url}/${target_tag}/${asset_name}}"
+        chk_url="${info_chk:-${repo_url}/${target_tag}/${asset_name}.sha256}"
+        release_updated_at="${info_updated:-}"
+        if [[ -z "$expected_sha" ]]; then
+            expected_sha="${info_digest:-}"
+        fi
+        if [[ -z "$expected_sha" && -n "$chk_url" ]]; then
+            local chk_tmp
+            chk_tmp=$(mktemp)
+            if curl -fsSL "$chk_url" -o "$chk_tmp" 2>/dev/null; then
+                expected_sha=$(_upgrade_parse_checksum "$chk_tmp" "$asset_name")
+            fi
+            rm -f "$chk_tmp"
+        fi
+        if [[ -n "${ZHIOPS_REPO_URL:-}" ]]; then
+            dl_url="${repo_url}/${target_tag}/${asset_name}"
+        fi
+    else
+        if [[ ! -f "$req_package" ]]; then
+            echo "Package file not found: $req_package" >&2
+            return 1
+        fi
+        asset_name=$(basename "$req_package")
+        if [[ -z "$target_tag" && "$asset_name" =~ zhiops-(v[0-9]+\.[0-9]+\.[0-9]+[^-]*)-linux- ]]; then
+            target_tag="${BASH_REMATCH[1]}"
+        fi
+    fi
+
+    if [[ -z "$target_tag" || ! "$target_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
+        echo "Invalid target version: ${target_tag}" >&2
+        return 1
+    fi
+    UPGRADE_TARGET_VERSION="$target_tag"
+    UPGRADE_TARGET_SHA256="$expected_sha"
+
+    if (( check_only == 1 )); then
+        local status="up_to_date"
+        if [[ "$target_tag" != "$UPGRADE_OLD_VERSION" ]]; then
+            status="update_available"
+        elif [[ -n "$expected_sha" && ( -z "$UPGRADE_OLD_SHA256" || "$expected_sha" != "$UPGRADE_OLD_SHA256" ) ]]; then
+            status="build_update_available"
+        fi
+        echo "Deploy Mode     : ${UPGRADE_DEPLOY_MODE}"
+        echo "Current Version : ${UPGRADE_OLD_VERSION}"
+        echo "Current SHA256  : ${UPGRADE_OLD_SHA256:-unknown}"
+        echo "Target Version  : ${target_tag}"
+        echo "Target SHA256   : ${expected_sha:-unknown}"
+        echo "Status          : ${status}"
+        return 0
+    fi
+
+    if (( assume_yes == 0 )); then
+        read -r -p "Upgrade ZhiOps (${UPGRADE_DEPLOY_MODE}) ${UPGRADE_OLD_VERSION} -> ${target_tag}? [y/N]: " yn
+        case "$yn" in
+            [Yy]) ;;
+            *) echo "Cancelled."; return 0 ;;
+        esac
+    fi
+
+    if ! _upgrade_acquire_lock; then
+        echo "Another upgrade/rollback task is already running." >&2
+        return 1
+    fi
+
+    UPGRADE_WORK_DIR=""
+    UPGRADE_PKG_FILE="$req_package"
+    UPGRADE_CLEANUP_PKG=0
+    UPGRADE_DID_SWAP=0
+    UPGRADE_COMMITTED=0
+
+    _upgrade_cleanup() {
+        local rc=$?
+        if (( rc != 0 && UPGRADE_DID_SWAP == 1 && UPGRADE_COMMITTED == 0 )) && [[ -n "${UPGRADE_BACKUP_DIR:-}" ]]; then
+            echo "Upgrade failed; rolling back automatically from ${UPGRADE_BACKUP_DIR}..." >&2
+            _upgrade_write_status "rolled_back" "rollback" "Upgrade failed, restoring previous version..." "upgrade interrupted (rc=${rc})"
+            _upgrade_restore_backup "$UPGRADE_BACKUP_DIR" || true
+            _upgrade_wait_healthy || true
+        fi
+        if [[ -n "${UPGRADE_WORK_DIR:-}" && -d "$UPGRADE_WORK_DIR" ]]; then
+            rm -rf "$UPGRADE_WORK_DIR"
+        fi
+        if (( UPGRADE_CLEANUP_PKG == 1 )) && [[ -n "${UPGRADE_PKG_FILE:-}" && -f "$UPGRADE_PKG_FILE" ]]; then
+            rm -f "$UPGRADE_PKG_FILE"
+        fi
+        _upgrade_release_lock
+    }
+    trap '_upgrade_cleanup' EXIT
+
+    UPGRADE_WORK_DIR=$(mktemp -d)
+    mkdir -p "${UPGRADE_TMP_DIR}/staging" "$UPGRADE_DIR"
+
+    if [[ -z "$UPGRADE_PKG_FILE" ]]; then
+        _upgrade_write_status "downloading" "downloading" "Downloading ${asset_name}..."
+        UPGRADE_PKG_FILE="${UPGRADE_TMP_DIR}/staging/${asset_name}"
+        UPGRADE_CLEANUP_PKG=1
+        if ! curl -fsSL "$dl_url" -o "${UPGRADE_PKG_FILE}.part"; then
+            _upgrade_write_status "failed" "downloading" "Failed to download release package" "$dl_url"
+            echo "Failed to download ${dl_url}" >&2
+            return 1
+        fi
+        mv -f "${UPGRADE_PKG_FILE}.part" "$UPGRADE_PKG_FILE"
+    elif [[ "$UPGRADE_PKG_FILE" == "${UPGRADE_TMP_DIR}/staging/"* ]]; then
+        UPGRADE_CLEANUP_PKG=1
+    fi
+
+    _upgrade_write_status "staging" "verifying" "Verifying package checksum and structure..."
+    local actual_sha
+    actual_sha=$(_upgrade_sha256_of "$UPGRADE_PKG_FILE") || {
+        _upgrade_write_status "failed" "verifying" "Failed to compute SHA256" ""
+        return 1
+    }
+    if [[ -n "$expected_sha" && "$actual_sha" != "$expected_sha" ]]; then
+        _upgrade_write_status "failed" "verifying" "SHA256 mismatch" "expected=${expected_sha} actual=${actual_sha}"
+        echo "SHA256 mismatch: expected ${expected_sha}, got ${actual_sha}" >&2
+        return 1
+    fi
+    UPGRADE_TARGET_SHA256="$actual_sha"
+
+    if ! tar -zxf "$UPGRADE_PKG_FILE" -C "$UPGRADE_WORK_DIR"; then
+        _upgrade_write_status "failed" "verifying" "Failed to extract archive" "$UPGRADE_PKG_FILE"
+        echo "Failed to extract archive: $UPGRADE_PKG_FILE" >&2
+        return 1
+    fi
+    local pkg_dir
+    pkg_dir=$(_upgrade_extract_root "$UPGRADE_WORK_DIR")
+    if ! _upgrade_validate_extracted_dir "$pkg_dir"; then
+        _upgrade_write_status "failed" "verifying" "Archive validation failed" "missing required files"
+        return 1
+    fi
+
+    local ts
+    ts=$(date +"%Y%m%d%H%M%S")
+    UPGRADE_BACKUP_DIR="${UPGRADE_TMP_DIR}/${UPGRADE_OLD_VERSION}-${ts}"
+    _upgrade_write_status "backing_up" "backing_up" "Creating backup at ${UPGRADE_BACKUP_DIR}..."
+    if ! _upgrade_create_backup "$UPGRADE_BACKUP_DIR"; then
+        _upgrade_write_status "failed" "backing_up" "Failed to create backup" "$UPGRADE_BACKUP_DIR"
+        return 1
+    fi
+
+    _upgrade_write_status "stopping" "stopping" "Stopping ZhiOps services..."
+    UPGRADE_DID_SWAP=1
+    if [[ "$UPGRADE_DEPLOY_MODE" == "all-in-one" ]]; then
+        _upgrade_service_exec "zhiops-core" "stop" >/dev/null 2>&1 || true
+    fi
+    _upgrade_service_exec "zhiops-agent" "stop" >/dev/null 2>&1 || true
+
+    _upgrade_write_status "replacing" "replacing" "Replacing binaries and scripts..."
+    if [[ "$UPGRADE_DEPLOY_MODE" == "all-in-one" ]]; then
+        _upgrade_copy_atomic "${pkg_dir}/zhiops-core" "${UPGRADE_BIN_DIR}/zhiops-core" 755 || return 1
+        ln -sf "${UPGRADE_BIN_DIR}/zhiops-core" "${UPGRADE_USR_BIN_DIR}/zhiops" 2>/dev/null || true
+        ln -sf "${UPGRADE_BIN_DIR}/zhiops-core" "${UPGRADE_USR_BIN_DIR}/zhiops-core" 2>/dev/null || true
+    fi
+    _upgrade_copy_atomic "${pkg_dir}/zhiops-agent" "${UPGRADE_BIN_DIR}/zhiops-agent" 755 || return 1
+    ln -sf "${UPGRADE_BIN_DIR}/zhiops-agent" "${UPGRADE_USR_BIN_DIR}/zhiops-agent" 2>/dev/null || true
+
+    _upgrade_patch_zhictl "${pkg_dir}/zhictl" "$UPGRADE_ZHICTL_PATH" "$target_tag" || return 1
+    ln -sf "$UPGRADE_ZHICTL_PATH" "${UPGRADE_USR_BIN_DIR}/zhictl" 2>/dev/null || true
+
+    rm -rf "${UPGRADE_BIN_DIR}/lang.new"
+    cp -a "${pkg_dir}/lang" "${UPGRADE_BIN_DIR}/lang.new" || return 1
+    rm -rf "${UPGRADE_BIN_DIR}/lang"
+    mv -f "${UPGRADE_BIN_DIR}/lang.new" "${UPGRADE_BIN_DIR}/lang"
+
+    if [[ -f "${pkg_dir}/GeoIP.mmdb" ]]; then
+        _upgrade_copy_atomic "${pkg_dir}/GeoIP.mmdb" "${BASE_DIR}/zhiops/geo/GeoIP.mmdb" 644 || return 1
+    fi
+
+    if [[ "$UPGRADE_DEPLOY_MODE" == "all-in-one" ]]; then
+        _upgrade_install_initscript "${pkg_dir}/initscript" "zhiops-core"
+    fi
+    _upgrade_install_initscript "${pkg_dir}/initscript" "zhiops-agent"
+
+    _upgrade_write_status "restarting" "restarting" "Reloading and starting services..."
+    _upgrade_daemon_reload
+    _upgrade_service_exec "zhiops-agent" "start" || return 1
+    if [[ "$UPGRADE_DEPLOY_MODE" == "all-in-one" ]]; then
+        _upgrade_service_exec "zhiops-core" "start" || return 1
+    fi
+
+    _upgrade_write_status "verifying" "health_check" "Waiting for services to become healthy..."
+    if ! _upgrade_wait_healthy; then
+        echo "Health check failed after upgrade; rolling back." >&2
+        return 1
+    fi
+
+    UPGRADE_COMMITTED=1
+    _upgrade_write_meta "$target_tag" "$actual_sha" "$asset_name" "$release_updated_at"
+
+    if [[ "$UPGRADE_DEPLOY_MODE" == "all-in-one" && -z "${ZHIOPS_SKIP_DB_SYNC:-}" ]]; then
+        local zhiops_cmd="${UPGRADE_BIN_DIR}/zhiops-core"
+        if [[ -x "$zhiops_cmd" ]]; then
+            "$zhiops_cmd" -l "$LANGUAGE" update version "$target_tag" >/dev/null 2>&1 || true
+            "$zhiops_cmd" -l "$LANGUAGE" update upgrade-log --old "$UPGRADE_OLD_VERSION" --new "$target_tag" --backup "$UPGRADE_BACKUP_DIR" >/dev/null 2>&1 || true
+        fi
+    fi
+
+    _upgrade_prune_backups
+    _upgrade_write_status "succeeded" "done" "Upgraded to ${target_tag} (${actual_sha:0:12})"
+    echo "Successfully upgraded ZhiOps (${UPGRADE_DEPLOY_MODE}) to ${target_tag} [${actual_sha:0:12}]"
+}
+
 function main() {
     case "${action}" in
         status)
@@ -460,6 +1373,9 @@ function main() {
         update)
             update
             ;;
+        upgrade)
+            upgrade "$@"
+            ;;
         app)
             app
             ;;
@@ -472,4 +1388,4 @@ function main() {
     esac
 }
 
-main
+main "$@"

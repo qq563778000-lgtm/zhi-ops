@@ -170,10 +170,20 @@ type SnapshotInfo struct {
 }
 
 type UpgradeInfo struct {
-	TestVersion   string `json:"testVersion"`
-	NewVersion    string `json:"newVersion"`
-	LatestVersion string `json:"latestVersion"`
-	ReleaseNote   string `json:"releaseNote"`
+	TestVersion      string `json:"testVersion"`
+	NewVersion       string `json:"newVersion"`
+	LatestVersion    string `json:"latestVersion"`
+	ReleaseNote      string `json:"releaseNote"`
+	HasUpdate        bool   `json:"hasUpdate"`
+	UpdateType       string `json:"updateType"`
+	CurrentVersion   string `json:"currentVersion"`
+	CurrentSha256    string `json:"currentSha256"`
+	TargetVersion    string `json:"targetVersion"`
+	TargetSha256     string `json:"targetSha256"`
+	AssetName        string `json:"assetName"`
+	ReleaseUpdatedAt string `json:"releaseUpdatedAt"`
+	DeployMode       string `json:"deployMode"`
+	SourceURL        string `json:"sourceUrl"`
 }
 
 type SyncTime struct {
@@ -187,6 +197,38 @@ type BindInfo struct {
 
 type Upgrade struct {
 	Version string `json:"version" validate:"required"`
+	Sha256  string `json:"sha256"`
+	Force   bool   `json:"force"`
+}
+
+type UpgradeRollbackReq struct {
+	ID uint `json:"id" validate:"required"`
+}
+
+type UpgradeLogItem struct {
+	ID          uint   `json:"id"`
+	OldVersion  string `json:"oldVersion"`
+	NewVersion  string `json:"newVersion"`
+	BackupFile  string `json:"backupFile"`
+	CanRollback bool   `json:"canRollback"`
+	CreatedAt   string `json:"createdAt"`
+}
+
+type UpgradeStatusResp struct {
+	State         string           `json:"state"`
+	Step          string           `json:"step"`
+	Message       string           `json:"message"`
+	Error         string           `json:"error,omitempty"`
+	DeployMode    string           `json:"deployMode,omitempty"`
+	OldVersion    string           `json:"oldVersion,omitempty"`
+	OldSha256     string           `json:"oldSha256,omitempty"`
+	TargetVersion string           `json:"targetVersion,omitempty"`
+	TargetSha256  string           `json:"targetSha256,omitempty"`
+	BackupDir     string           `json:"backupDir,omitempty"`
+	StartedAt     string           `json:"startedAt,omitempty"`
+	UpdatedAt     string           `json:"updatedAt,omitempty"`
+	FinishedAt    string           `json:"finishedAt,omitempty"`
+	Logs          []UpgradeLogItem `json:"logs"`
 }
 
 type ReleasesNotes struct {

@@ -25,12 +25,40 @@
                     </el-form-item>
                 </div>
             </el-form>
+
+            <div v-if="historyLogs.length > 0" class="mb-4">
+                <div class="section-title">{{ $t('setting.upgradeHistory') }}</div>
+                <el-table :data="historyLogs" size="small" border>
+                    <el-table-column prop="createdAt" :label="$t('commons.table.date')" width="160" />
+                    <el-table-column :label="$t('setting.versionItem')" min-width="150">
+                        <template #default="{ row }">
+                            <span>{{ row.oldVersion || '-' }} → {{ row.newVersion || '-' }}</span>
+                        </template>
+                    </el-table-column>
+                    <el-table-column :label="$t('commons.table.operate')" width="100" align="center">
+                        <template #default="{ row }">
+                            <el-button
+                                v-if="row.canRollback"
+                                type="warning"
+                                link
+                                size="small"
+                                @click="onRollback(row)"
+                            >
+                                {{ $t('setting.rollback') }}
+                            </el-button>
+                            <span v-else class="text-xs text-gray-400">-</span>
+                        </template>
+                    </el-table-column>
+                </el-table>
+            </div>
+
+            <div class="section-title">{{ $t('setting.upgradeNotes') }}</div>
             <el-collapse v-if="notes && notes.length !== 0" v-model="currentVersion" :accordion="true">
                 <div v-for="(item, index) in notes" :key="index">
                     <el-collapse-item :name="index">
                         <template #title>
                             <span class="version">{{ item.version }}</span>
-                            <span v-if="!isMobile" class="date">{{ item.createdAt }}</span>
+                            <span v-if="!isMobile" class="date">{{ formatDate(item.createdAt) }}</span>
                             <svg-icon class="icon" iconName="p-featureshitu"></svg-icon>
                             <span class="icon-span">{{ item.newCount }}</span>
                             <svg-icon class="icon" iconName="p-youhuawendang"></svg-icon>
@@ -48,9 +76,6 @@
                 <template #description>
                     <span class="input-help">
                         {{ $t('setting.releaseHelper') }}
-                        <el-link class="pageRoute" icon="Position" type="primary">
-                            {{ $t('firewall.quickJump') }}
-                        </el-link>
                     </span>
                 </template>
             </el-empty>
@@ -65,22 +90,30 @@
 
 <script setup lang="ts">
 import MarkDownEditor from '@/components/mkdown-editor/index.vue';
-
-import { getSettingBaseInfo, listReleases, updateSetting } from '@/api/modules/setting';
-import { ref } from 'vue';
-import { FormInstance } from 'element-plus';
+import {
+    getSettingBaseInfo,
+    getUpgradeStatus,
+    listReleases,
+    rollbackUpgrade,
+    updateSetting,
+} from '@/api/modules/setting';
+import type { Setting } from '@/api/interface/setting';
+import { reactive, ref } from 'vue';
+import { ElMessageBox, FormInstance } from 'element-plus';
 import { MsgSuccess } from '@/utils/message';
 import i18n from '@/lang';
 import { Rules } from '@/global/form-rules';
 import { useGlobalStore } from '@/composables/useGlobalStore';
 
-const { isMobile } = useGlobalStore();
+const { isMobile, isOnRestart } = useGlobalStore();
+const emit = defineEmits(['rolled-back']);
 
 const drawerVisible = ref(false);
 const currentVersion = ref(0);
-const notes = ref([]);
-const loading = ref();
-const formRef = ref();
+const notes = ref<Setting.ReleasesNotes[]>([]);
+const historyLogs = ref<Setting.UpgradeLogItem[]>([]);
+const loading = ref(false);
+const formRef = ref<FormInstance>();
 
 const form = reactive({
     version: '',
@@ -91,6 +124,8 @@ const rules = reactive({
     backupCopies: [Rules.integerNumberWith0],
 });
 
+const formatDate = (raw?: string) => (raw ? raw.slice(0, 10) : '');
+
 const acceptParams = (): void => {
     search();
     loadInfo();
@@ -98,9 +133,13 @@ const acceptParams = (): void => {
 };
 
 const loadInfo = async () => {
-    const res = await getSettingBaseInfo();
-    form.version = res.data.systemVersion;
-    form.backupCopies = Number(res.data.upgradeBackupCopies) || 0;
+    const [baseRes, statusRes] = await Promise.all([
+        getSettingBaseInfo(),
+        getUpgradeStatus().catch(() => null),
+    ]);
+    form.version = baseRes.data.systemVersion;
+    form.backupCopies = Number(baseRes.data.upgradeBackupCopies) || 0;
+    historyLogs.value = statusRes?.data?.logs || [];
 };
 
 const onSave = async (formEl: FormInstance | undefined) => {
@@ -110,12 +149,34 @@ const onSave = async (formEl: FormInstance | undefined) => {
         loading.value = true;
         await updateSetting({ key: 'UpgradeBackupCopies', value: form.backupCopies + '' })
             .then(() => {
-                loading.value = false;
                 MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
             })
             .finally(() => {
                 loading.value = false;
             });
+    });
+};
+
+const onRollback = async (row: Setting.UpgradeLogItem) => {
+    ElMessageBox.confirm(
+        i18n.global.t('setting.upgradeRollbackConfirm', [row.oldVersion || row.backupFile]),
+        i18n.global.t('setting.rollback'),
+        {
+            confirmButtonText: i18n.global.t('commons.button.confirm'),
+            cancelButtonText: i18n.global.t('commons.button.cancel'),
+            type: 'warning',
+        },
+    ).then(async () => {
+        loading.value = true;
+        try {
+            await rollbackUpgrade(row.id);
+            isOnRestart.value = true;
+            MsgSuccess(i18n.global.t('setting.upgradeRollbackStarted'));
+            drawerVisible.value = false;
+            emit('rolled-back');
+        } finally {
+            loading.value = false;
+        }
     });
 };
 
@@ -128,9 +189,11 @@ const search = async () => {
     await listReleases()
         .then((res) => {
             notes.value = res.data || [];
-            loading.value = false;
         })
         .catch(() => {
+            notes.value = [];
+        })
+        .finally(() => {
             loading.value = false;
         });
 };
@@ -141,20 +204,26 @@ defineExpose({
 </script>
 
 <style lang="scss" scoped>
+.section-title {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    color: var(--el-text-color-primary);
+}
 .version {
     margin-left: 10px;
     display: inline-block;
-    width: 50px;
+    width: 72px;
 }
 .date {
-    margin-left: 20px;
-    margin-right: 40px;
+    margin-left: 12px;
+    margin-right: 24px;
     display: inline-block;
-    width: 100px;
+    width: 90px;
 }
 .icon-span {
     display: inline-block;
-    width: 10px;
+    width: 14px;
 }
 .panel-MdEditor {
     :deep(.md-editor-preview) {
@@ -170,12 +239,7 @@ defineExpose({
 .icon {
     display: inline-block;
     font-size: 7px;
-    margin-left: 50px;
-}
-.pageRoute {
-    font-size: 12px;
-    margin-left: 5px;
-    margin-top: -4px;
+    margin-left: 24px;
 }
 .release-settings {
     margin-bottom: 16px;

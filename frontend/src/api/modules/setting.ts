@@ -204,7 +204,7 @@ export const searchSnapshotPage = (param: SearchWithPage) => {
 
 // upgrade
 export const loadUpgradeInfo = () => {
-    return http.get<Setting.UpgradeInfo>(`/core/settings/upgrade`);
+    return http.get<Setting.UpgradeInfo>(`/core/settings/upgrade`, {}, { timeout: TimeoutEnum.T_60S });
 };
 export const loadReleaseNotes = (version: string) => {
     return http.post<string>(`/core/settings/upgrade/notes`, { version: version });
@@ -212,8 +212,14 @@ export const loadReleaseNotes = (version: string) => {
 export const listReleases = () => {
     return http.get<Array<Setting.ReleasesNotes>>(`/core/settings/upgrade/releases`);
 };
-export const upgrade = (version: string) => {
-    return http.post(`/core/settings/upgrade`, { version: version });
+export const getUpgradeStatus = () => {
+    return http.get<Setting.UpgradeStatusResp>(`/core/settings/upgrade/status`);
+};
+export const upgrade = (version: string, sha256?: string) => {
+    return http.post(`/core/settings/upgrade`, { version, sha256: sha256 || '' }, TimeoutEnum.T_60S);
+};
+export const rollbackUpgrade = (id: number) => {
+    return http.post(`/core/settings/upgrade/rollback`, { id }, TimeoutEnum.T_60S);
 };
 
 // memo

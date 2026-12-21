@@ -39,10 +39,17 @@ func init() {
 	updateCmd.AddCommand(updatePort)
 
 	updateCmd.AddCommand(updateVersion)
+	updateCmd.AddCommand(updateUpgradeLog)
+	updateUpgradeLog.Flags().StringVar(&upgradeLogOldVersion, "old", "", "old version")
+	updateUpgradeLog.Flags().StringVar(&upgradeLogNewVersion, "new", "", "new version")
+	updateUpgradeLog.Flags().StringVar(&upgradeLogBackupDir, "backup", "", "backup directory")
 }
 
 var updateUserNameFlag string
 var updatePasswordUserName string
+var upgradeLogOldVersion string
+var upgradeLogNewVersion string
+var upgradeLogBackupDir string
 
 var updateCmd = &cobra.Command{
 	Use: "update",
@@ -191,6 +198,44 @@ var updateVersion = &cobra.Command{
 			fmt.Println(i18n.GetMsgWithMapForCmd("UpdateAutoUpgradeNodesStatusFailed", map[string]interface{}{"err": err.Error()}))
 		}
 		return nil
+	},
+}
+
+type UpgradeLogRecord struct {
+	ID         uint      `gorm:"primarykey;AUTO_INCREMENT"`
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	NodeID     uint
+	OldVersion string
+	NewVersion string
+	BackupFile string
+}
+
+func (UpgradeLogRecord) TableName() string {
+	return "upgrade_logs"
+}
+
+var updateUpgradeLog = &cobra.Command{
+	Use: "upgrade-log",
+	RunE: func(cmd *cobra.Command, args []string) error {
+		i18n.UseI18nForCmd(language)
+		if !isRoot() {
+			fmt.Println(i18n.GetMsgWithMapForCmd("SudoHelper", map[string]interface{}{"cmd": "sudo zhiops update upgrade-log"}))
+			return nil
+		}
+		if strings.TrimSpace(upgradeLogNewVersion) == "" || strings.TrimSpace(upgradeLogBackupDir) == "" {
+			return fmt.Errorf("new version and backup directory are required")
+		}
+		db, err := loadDBConn("core.db")
+		if err != nil {
+			return err
+		}
+		record := UpgradeLogRecord{
+			OldVersion: strings.TrimSpace(upgradeLogOldVersion),
+			NewVersion: strings.TrimSpace(upgradeLogNewVersion),
+			BackupFile: strings.TrimSpace(upgradeLogBackupDir),
+		}
+		return db.Create(&record).Error
 	},
 }
 
