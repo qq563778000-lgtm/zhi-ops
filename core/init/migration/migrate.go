@@ -84,5 +84,6 @@ func coreMigrations() []*gormigrate.Migration {
 		migrations.AddEcosystemMenu,
 		migrations.AddNodeTable,
 		migrations.AddNodeMonitorAndAlertTables,
+		migrations.AddUserRBACAndSSOTables,
 	}
 }

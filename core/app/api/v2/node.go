@@ -1,9 +1,10 @@
 package v2
 
 import (
-	"github.com/qq563778000-lgtm/zhi-ops/core/app/api/v2/helper"
-	"github.com/qq563778000-lgtm/zhi-ops/core/app/dto"
 	"github.com/gin-gonic/gin"
+	"github.com/qq563778000-lgtm/zhi-ops/core/app/api/v2/helper"
+	appauth "github.com/qq563778000-lgtm/zhi-ops/core/app/auth"
+	"github.com/qq563778000-lgtm/zhi-ops/core/app/dto"
 )
 
 func (b *BaseApi) SearchNodes(c *gin.Context) {
@@ -30,6 +31,15 @@ func (b *BaseApi) ListNodeOptions(c *gin.Context) {
 		helper.InternalServer(c, err)
 		return
 	}
+	if principal, ok := appauth.ResolvePrincipalFromContext(c); ok && !principal.IsSuperAdmin() {
+		filtered := make([]dto.NodeOptionItem, 0, len(list))
+		for _, item := range list {
+			if principal.CanAccessNode(item.Name, item.GroupID) {
+				filtered = append(filtered, item)
+			}
+		}
+		list = filtered
+	}
 	helper.SuccessWithData(c, list)
 }
 
@@ -38,6 +48,22 @@ func (b *BaseApi) ListSimpleNodes(c *gin.Context) {
 	if err != nil {
 		helper.InternalServer(c, err)
 		return
+	}
+	if principal, ok := appauth.ResolvePrincipalFromContext(c); ok && !principal.IsSuperAdmin() {
+		allOpts, _ := nodeService.ListOptions(dto.NodeListReq{})
+		allowed := make(map[string]struct{}, len(allOpts))
+		for _, opt := range allOpts {
+			if principal.CanAccessNode(opt.Name, opt.GroupID) {
+				allowed[opt.Name] = struct{}{}
+			}
+		}
+		filtered := make([]dto.SimpleNodeItem, 0, len(list))
+		for _, item := range list {
+			if _, ok := allowed[item.Name]; ok {
+				filtered = append(filtered, item)
+			}
+		}
+		list = filtered
 	}
 	helper.SuccessWithData(c, list)
 }

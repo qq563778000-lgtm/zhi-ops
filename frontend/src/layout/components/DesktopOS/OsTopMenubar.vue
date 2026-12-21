@@ -79,9 +79,9 @@
                 <span>MEM {{ telemetry.mem.toFixed(0) }}%</span>
             </button>
 
-            <!-- Multi-node Switcher -->
+            <!-- Multi-node Switcher (authorized nodes filtered by RBAC on backend) -->
             <el-popover
-                v-if="isAdmin"
+                v-if="isAdmin || nodeOptions.length > 1"
                 v-model:visible="popoverVisible"
                 placement="bottom-end"
                 :show-arrow="false"
@@ -99,12 +99,12 @@
                     </button>
                 </template>
                 <div class="zhi-node-menu" v-loading="loading || switchingNode">
-                    <div class="zhi-node-menu-item" @click="openNodeDashboard">
+                    <div v-if="isAdmin" class="zhi-node-menu-item" @click="openNodeDashboard">
                         <SvgIcon class="icon" iconName="p-gailan1" />
                         <span>{{ $t('menu.node') }}</span>
                     </div>
                     <template v-if="showNodes()">
-                        <div class="zhi-node-divider" />
+                        <div v-if="isAdmin" class="zhi-node-divider" />
                         <el-scrollbar max-height="260px" :noresize="true">
                             <div
                                 v-for="item in visibleNodeOptions"
@@ -352,11 +352,6 @@ const handleFavoriteChange = async () => {
 const loadNodes = async () => {
     loading.value = true;
     nodes.value = [];
-    if (!isAdmin.value) {
-        changeToLocal();
-        loading.value = false;
-        return;
-    }
     try {
         const res = await listNodes('all');
         nodes.value = res || [];
@@ -365,7 +360,11 @@ const loadNodes = async () => {
         }
         nodeOptions.value = nodes.value || [];
     } catch {
-        setDefaultNodeInfo();
+        if (!isAdmin.value) {
+            changeToLocal();
+        } else {
+            setDefaultNodeInfo();
+        }
     } finally {
         loading.value = false;
     }
@@ -437,7 +436,7 @@ const changeNode = async (command: string) => {
     }
 };
 
-const showNodes = () => nodes.value.length > 0 && isAdmin.value;
+const showNodes = () => nodes.value.length > 0;
 
 const checkTask = async () => {
     try {

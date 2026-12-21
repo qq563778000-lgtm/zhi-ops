@@ -56,7 +56,7 @@ func NewIAuthProvider() providers.AuthProvider {
 }
 
 func (a *authHelper) Login(c *gin.Context, info baseDto.Login, entrance string) (*baseDto.UserLoginInfo, string, error) {
-	return auth.Login(c, info, entrance)
+	return auth.LoginWithTeamSupport(c, info, entrance)
 }
 
 func (a *authHelper) MFALogin(c *gin.Context, info baseDto.MFALogin, entrance string) (*baseDto.UserLoginInfo, string, error) {
@@ -106,7 +106,9 @@ func (a *authHelper) CoreAPIAuthMiddleware() gin.HandlerFunc {
 	}, a)
 }
 
-func (a *authHelper) CoreRBACMiddlewares() []gin.HandlerFunc { return nil }
+func (a *authHelper) CoreRBACMiddlewares() []gin.HandlerFunc {
+	return []gin.HandlerFunc{auth.TeamRBACMiddleware()}
+}
 
 func (a *authHelper) LoadMFA(_ *gin.Context, req baseDto.MfaRequest) (mfa.Otp, error) {
 	return auth.LoadMFA(req)
@@ -140,13 +142,18 @@ func (a *authHelper) UpdateApiConfig(c *gin.Context, req baseDto.ApiInterfaceCon
 }
 
 func (a *authHelper) GetCurrentUserInfo(c *gin.Context) (*baseDto.CurrentUserInfo, error) {
-	info, err := auth.GetCurrentUserInfo()
+	info, err := auth.GetCurrentUserInfoForContext(c)
 	if info != nil && c != nil && (c.GetBool("API_AUTH") || auth.HasAPICredentials(c)) {
 		info.ApiKey = ""
 	}
 	return info, err
 }
-func (a *authHelper) ShouldCheckPasswordExpiration(_ *gin.Context) (bool, error) {
+func (a *authHelper) ShouldCheckPasswordExpiration(c *gin.Context) (bool, error) {
+	if c != nil && global.SESSION != nil {
+		if su, err := global.SESSION.Get(c); err == nil && su.ID != "" && su.ID != psession.SuperAdminSessionUserID {
+			return false, nil
+		}
+	}
 	return true, nil
 }
 func (a *authHelper) LoadPasswordExpirationTime(c *gin.Context) (string, error) {
@@ -157,7 +164,7 @@ func (a *authHelper) SyncPasswordExpirationTime(expirationDays string) error {
 }
 func (a *authHelper) UpdateCurrentUserInfo(c *gin.Context, req baseDto.CurrentUserUpdate) error {
 	identity, _ := terminalsession.FromContext(c)
-	if err := auth.UpdateCurrentUserInfo(c, req); err != nil {
+	if err := auth.UpdateCurrentUserInfoForContext(c, req); err != nil {
 		return err
 	}
 	if identity.UserID != "" {

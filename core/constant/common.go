@@ -145,6 +145,7 @@ var WebUrlMap = map[string]struct{}{
 
 	"/settings":               {},
 	"/settings/panel":         {},
+	"/settings/users":         {},
 	"/settings/apikeys":       {},
 	"/settings/backupaccount": {},
 	"/settings/license":       {},

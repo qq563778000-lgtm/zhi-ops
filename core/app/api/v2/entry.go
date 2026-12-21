@@ -21,4 +21,5 @@ var (
 	nodeService               = service.NewINodeService()
 	nodeMonitorService        = service.NewINodeMonitorService()
 	nodeOpsService            = service.NewINodeOpsService()
+	userService               = service.NewIUserService()
 )

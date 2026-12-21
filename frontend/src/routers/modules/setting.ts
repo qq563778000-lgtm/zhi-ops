@@ -56,6 +56,18 @@ const settingRouter = {
                     },
                 },
                 {
+                    path: 'users',
+                    name: 'UsersRBAC',
+                    component: () => import('@/views/setting/users/index.vue'),
+                    hidden: true,
+                    meta: {
+                        parent: 'menu.settings',
+                        title: 'userMgr.title',
+                        activeMenu: '/settings',
+                        adminOnly: true,
+                    },
+                },
+                {
                     path: 'alert',
                     name: 'Alert',
                     component: () => import('@/views/setting/alert/index.vue'),

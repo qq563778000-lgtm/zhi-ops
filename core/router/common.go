@@ -12,5 +12,6 @@ func commonGroups() []CommonRouter {
 		&RuntimeDiagnosticsRouter{},
 		&PanelMCPRouter{},
 		&NodeRouter{},
+		&UserRouter{},
 	}
 }
