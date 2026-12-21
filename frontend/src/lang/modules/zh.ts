@@ -667,6 +667,11 @@ const message = {
         widgetRuntimeTitle: '运行概览',
         widgetEcosystemBtn: '生态套件',
         widgetContainersBtn: '容器',
+        widgetClusterTitle: '多节点集群',
+        widgetClusterAlerts: '{0} 条活跃集群告警待处理',
+        alertCenterTitle: '集群实时告警中心',
+        alertCenterEmpty: '当前集群运行平稳，无告警事件',
+        openAlertCenter: '打开集群告警中心',
     },
     ecosystem: {
         title: '开源生态套件中心',

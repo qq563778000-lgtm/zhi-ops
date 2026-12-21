@@ -233,13 +233,14 @@ import { Group } from '@/api/interface/group';
 import { GlobalStore } from '@/store';
 import { DesktopStore } from '@/store/modules/desktop';
 import { MsgError, MsgSuccess } from '@/utils/message';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import bus from '@/global/bus';
 import i18n from '@/lang';
 
 const globalStore = GlobalStore();
 const desktopStore = DesktopStore();
 const router = useRouter();
+const route = useRoute();
 
 const activeTab = ref<'overview' | 'nodes' | 'alerts'>('overview');
 const activeAlertsCount = ref(0);
@@ -499,6 +500,10 @@ const buttons = [
 ];
 
 onMounted(async () => {
+    const queryTab = String(route.query.tab || '').trim();
+    if (queryTab === 'alerts' || queryTab === 'nodes' || queryTab === 'overview') {
+        activeTab.value = queryTab;
+    }
     await loadGroups();
     await search();
 });

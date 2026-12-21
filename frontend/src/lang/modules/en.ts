@@ -684,6 +684,11 @@ const message = {
         widgetRuntimeTitle: 'Runtime Summary',
         widgetEcosystemBtn: 'Ecosystem',
         widgetContainersBtn: 'Containers',
+        widgetClusterTitle: 'Cluster Health',
+        widgetClusterAlerts: '{0} active cluster alert(s)',
+        alertCenterTitle: 'Cluster Alert Center',
+        alertCenterEmpty: 'All nodes healthy with no alert events',
+        openAlertCenter: 'Open Alert Center',
     },
     ecosystem: {
         title: 'Open-Source Ecosystem Hub',

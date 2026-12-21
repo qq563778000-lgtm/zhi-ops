@@ -143,6 +143,8 @@
                 <span class="os-node-label">{{ loadCurrentName() }}</span>
             </div>
 
+            <OsAlertPopover />
+
             <el-tooltip :content="$t('menu.msgCenter')" placement="bottom">
                 <button type="button" class="os-bar-btn" @click="emit('openTask')">
                     <el-badge :value="taskCount" :hidden="taskCount === 0" type="primary" class="os-badge">
@@ -259,6 +261,7 @@ import type { Login } from '@/api/interface/auth';
 import UserInfo from '../Sidebar/components/user-info/index.vue';
 import NodeDrawer from '../Sidebar/components/node-drawer/index.vue';
 import OsAppIcon from './OsAppIcon.vue';
+import OsAlertPopover from './OsAlertPopover.vue';
 
 defineProps<{
     telemetry?: { cpu: number; mem: number } | null;

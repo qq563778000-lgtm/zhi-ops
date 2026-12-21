@@ -164,6 +164,65 @@
                 </button>
             </div>
         </section>
+
+        <!-- 5. Multi-Node Cluster Health Widget -->
+        <section
+            v-if="isAdmin && clusterOverview"
+            class="os-widget-card is-clickable"
+            @click="emit('openPath', '/nodes')"
+        >
+            <div class="os-widget-head">
+                <div class="os-widget-title-wrap">
+                    <span
+                        class="os-live-dot"
+                        :class="{
+                            'is-danger': clusterOverview.unhealthyNodes > 0 || clusterOverview.activeAlerts > 0,
+                        }"
+                    />
+                    <span class="os-widget-title">{{ $t('os.widgetClusterTitle') }}</span>
+                </div>
+                <span
+                    class="os-widget-badge font-mono-num"
+                    :class="{ 'is-warn': clusterOverview.unhealthyNodes > 0 }"
+                >
+                    {{ clusterOverview.healthyNodes }}/{{ clusterOverview.totalNodes }}
+                </span>
+            </div>
+
+            <div class="os-cluster-summary font-mono-num">
+                <div class="os-cluster-stat">
+                    <span>CPU</span>
+                    <strong>{{ Math.round(clusterOverview.avgCPUPercent || 0) }}%</strong>
+                </div>
+                <div class="os-cluster-stat">
+                    <span>RAM</span>
+                    <strong>{{ Math.round(clusterOverview.memoryUsedPercent || 0) }}%</strong>
+                </div>
+                <div class="os-cluster-stat">
+                    <span>DISK</span>
+                    <strong>{{ Math.round(clusterOverview.diskUsedPercent || 0) }}%</strong>
+                </div>
+            </div>
+
+            <div class="os-cluster-nodes">
+                <div v-for="n in topClusterNodes" :key="n.nodeName" class="os-cluster-node-row">
+                    <div class="os-cluster-node-left">
+                        <span class="os-node-status-dot" :class="n.status === 'Healthy' ? 'is-ok' : 'is-err'" />
+                        <span class="os-cluster-node-name" :title="n.nodeName">
+                            {{ n.isLocal ? masterLabel : n.nodeName }}
+                        </span>
+                    </div>
+                    <span class="os-cluster-node-metrics font-mono-num">
+                        C {{ Math.round(n.cpuUsedPercent || 0) }}% · M {{ Math.round(n.memoryUsedPercent || 0) }}%
+                    </span>
+                </div>
+            </div>
+
+            <div v-if="clusterOverview.activeAlerts > 0" class="os-cluster-alert-bar" @click.stop="emit('openPath', '/nodes?tab=alerts')">
+                <span>{{ $t('os.widgetClusterAlerts', [clusterOverview.activeAlerts]) }}</span>
+                <span>→</span>
+            </div>
+        </section>
     </aside>
 </template>
 
@@ -171,11 +230,14 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Hide, View } from '@element-plus/icons-vue';
 import { loadBaseInfo, loadCurrentInfo } from '@/api/modules/dashboard';
+import { getClusterOverview } from '@/api/modules/node';
 import type { Dashboard } from '@/api/interface/dashboard';
+import type { NodeMgr } from '@/api/interface/node';
 import { DesktopStore } from '@/store/modules/desktop';
 import { computeSize, computeSizeFromKBs } from '@/utils/size';
 import { formatUptime } from '@/utils/date';
 import { useGlobalStore } from '@/composables/useGlobalStore';
+import i18n from '@/lang';
 
 const CIRCUMFERENCE = 2 * Math.PI * 32;
 
@@ -185,10 +247,11 @@ const emit = defineEmits<{
 }>();
 
 const desktopStore = DesktopStore();
-const { currentNode } = useGlobalStore();
+const { currentNode, globalStore, isAdmin } = useGlobalStore();
 
 const baseInfo = ref<Dashboard.BaseInfo | null>(null);
 const currentInfo = ref<Dashboard.CurrentInfo | null>(null);
+const clusterOverview = ref<NodeMgr.ClusterOverviewRes | null>(null);
 const hideSensitive = ref(false);
 const netUpKB = ref(0);
 const netDownKB = ref(0);
@@ -196,8 +259,20 @@ const netDownKB = ref(0);
 let lastNetSent = 0;
 let lastNetRecv = 0;
 let lastNetTs = 0;
+let lastClusterFetchTs = 0;
 let pollTimer: ReturnType<typeof setTimeout> | undefined;
 let unmounted = false;
+
+const masterLabel = computed(() => globalStore.masterAlias || i18n.global.t('xpack.node.master'));
+const topClusterNodes = computed(() => {
+    const list = [...(clusterOverview.value?.nodes || [])];
+    return list
+        .sort((a, b) => {
+            if (a.status !== b.status) return a.status === 'Healthy' ? 1 : -1;
+            return (b.cpuUsedPercent || 0) - (a.cpuUsedPercent || 0);
+        })
+        .slice(0, 4);
+});
 
 const cpuPercent = computed(() => clampPct(currentInfo.value?.cpuUsedPercent));
 const memPercent = computed(() => clampPct(currentInfo.value?.memoryUsedPercent));
@@ -236,6 +311,17 @@ const applyCurrentMetrics = (data: Dashboard.CurrentInfo) => {
     });
 };
 
+const fetchClusterOverview = async (force = false) => {
+    if (!isAdmin.value) return;
+    const nowTs = Date.now();
+    if (!force && nowTs - lastClusterFetchTs < 25000) return;
+    lastClusterFetchTs = nowTs;
+    try {
+        const res = await getClusterOverview();
+        clusterOverview.value = res.data;
+    } catch {}
+};
+
 const fetchBase = async () => {
     try {
         lastNetTs = 0;
@@ -245,6 +331,7 @@ const fetchBase = async () => {
             applyCurrentMetrics(res.data.currentInfo);
         }
     } catch {}
+    fetchClusterOverview(true);
 };
 
 const fetchCurrent = async () => {
@@ -255,6 +342,7 @@ const fetchCurrent = async () => {
             applyCurrentMetrics(res.data);
         }
     } catch {}
+    fetchClusterOverview(false);
 };
 
 const isPollingPaused = () =>
@@ -397,6 +485,11 @@ html:not(.dark) .os-widget-card {
     background: #10b981;
     box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
     flex-shrink: 0;
+
+    &.is-danger {
+        background: #ef4444;
+        box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
+    }
 }
 
 .os-widget-title {
@@ -413,6 +506,103 @@ html:not(.dark) .os-widget-card {
     border-radius: 999px;
     background: rgba(20, 184, 166, 0.16);
     color: #2dd4bf;
+
+    &.is-warn {
+        background: rgba(239, 68, 68, 0.16);
+        color: #f87171;
+    }
+}
+
+.os-cluster-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.os-cluster-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 4px;
+    border-radius: 8px;
+    background: rgba(148, 163, 184, 0.12);
+
+    span {
+        font-size: 10px;
+        opacity: 0.7;
+    }
+
+    strong {
+        font-size: 13px;
+        font-weight: 700;
+        margin-top: 2px;
+    }
+}
+
+.os-cluster-nodes {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.os-cluster-node-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+}
+
+.os-cluster-node-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.os-node-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+
+    &.is-ok {
+        background: #10b981;
+    }
+    &.is-err {
+        background: #ef4444;
+    }
+}
+
+.os-cluster-node-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+}
+
+.os-cluster-node-metrics {
+    font-size: 11px;
+    opacity: 0.78;
+    flex-shrink: 0;
+}
+
+.os-cluster-alert-bar {
+    margin-top: 9px;
+    padding: 6px 9px;
+    border-radius: 8px;
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+    font-size: 11.5px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+html:not(.dark) .os-cluster-alert-bar {
+    color: #dc2626;
 }
 
 html:not(.dark) .os-widget-badge {
