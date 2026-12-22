@@ -1114,7 +1114,7 @@ init_configure() {
     ln -s /usr/local/bin/zhiops-agent /usr/bin/zhiops-agent >/dev/null 2>&1
 
     cp ./zhictl /usr/local/bin && chmod +x /usr/local/bin/zhictl
-    PANEL_VERSION="v2.1.0"
+    PANEL_VERSION="v2.1.1"
     if [[ -f ./version.txt ]]; then
         PANEL_VERSION=$(cat ./version.txt | tr -d '[:space:]')
     fi

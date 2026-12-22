@@ -95,7 +95,7 @@ jobs:
             CHANNEL="edge"
           else
             VERSION=$(grep -E '^\s*version:' core/cmd/server/conf/app.yaml | awk '{print $2}' | head -n 1)
-            VERSION="${VERSION:-v2.1.0}"
+            VERSION="${VERSION:-v2.1.1}"
             CHANNEL="stable"
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"

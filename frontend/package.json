@@ -1,7 +1,7 @@
 {
     "name": "zhi-ops-frontend",
     "private": true,
-    "version": "2.1.0",
+    "version": "2.1.1",
     "description": "Zhi运维平台 前端",
     "scripts": {
         "dev": "node --max-old-space-size=8192 ./node_modules/vite/bin/vite.js --host",
